@@ -5,9 +5,9 @@
 
 const repeat = (token, count) => Array(count).fill(token).join(' ')
 
-const torusKnot = (q) => ({
+const torusKnot = (q, notation = '') => ({
   name: `T(2,${q}) torus knot`,
-  notation: '',
+  notation,
   braid: repeat('1', q),
   group: 'Torus knots',
   note: `Closure of ${q} positive twists — ${q} crossings.`,
@@ -101,9 +101,9 @@ export const presets = [
     ],
   },
 
-  torusKnot(7),
-  torusKnot(9),
-  torusKnot(11),
+  torusKnot(7, '7₁'),
+  torusKnot(9, '9₁'),
+  torusKnot(11, '11a₃₆₇'),
   torusKnot(13),
 
   torusLink(2),
@@ -114,7 +114,7 @@ export const presets = [
 
   {
     name: 'Bubbled trefoil',
-    notation: '',
+    notation: '3₁',
     braid: '1 1 1 1 -1',
     group: 'Equivalences',
     note: 'The trefoil with a Reidemeister II bubble.',
@@ -126,7 +126,7 @@ export const presets = [
   },
   {
     name: 'Stabilized trefoil',
-    notation: '',
+    notation: '3₁',
     braid: '1 1 1 2',
     group: 'Equivalences',
     note: 'A nugatory crossing added by Markov stabilization.',
@@ -137,7 +137,7 @@ export const presets = [
   },
   {
     name: 'Conjugated figure-eight',
-    notation: '',
+    notation: '4₁',
     braid: '1 1 -2 1 -2 -1',
     group: 'Equivalences',
     note: 'σ₁(σ₁σ₂⁻¹σ₁σ₂⁻¹)σ₁⁻¹ — the 4₁ braid conjugated.',
@@ -149,7 +149,7 @@ export const presets = [
   },
   {
     name: 'Bubbled Hopf link',
-    notation: '',
+    notation: '2²₁',
     braid: '1 -1 1 1',
     group: 'Equivalences',
     note: 'The Hopf link with a Reidemeister II bubble.',
@@ -173,27 +173,36 @@ export const presets = [
 
   {
     name: 'Six-crossing weave',
-    notation: '',
+    notation: '6₃',
     braid: '1 -2 1 -2 -2 1',
     group: 'Three-strand knots',
     note: 'A six-crossing knot from a three-strand braid.',
-    details: ['1 component · alternating · det 13'],
+    details: [
+      '1 component · alternating · det 13',
+      'det 13 is unique to 6₃ among six-crossing knots — "Twisted six" is a second diagram of the same knot.',
+    ],
   },
   {
     name: 'Twisted six',
-    notation: '',
+    notation: '6₃',
     braid: '1 -2 -2 1 -2 1',
     group: 'Three-strand knots',
     note: 'Repeated inverse crossings on the second generator.',
-    details: ['1 component · alternating · det 13'],
+    details: [
+      '1 component · alternating · det 13',
+      'Same knot as "Six-crossing weave" — a different 6-crossing diagram of 6₃.',
+    ],
   },
   {
     name: 'Eight-crossing weave',
-    notation: '',
+    notation: '8₁₈',
     braid: '1 -2 1 -2 1 -2 1 -2',
     group: 'Three-strand knots',
     note: 'An alternating three-strand braid closure.',
-    details: ['1 component · alternating · det 45'],
+    details: [
+      '1 component · alternating · det 45',
+      'det 45 is unique to 8₁₈ among eight-crossing knots — an amphichiral knot with signature 0.',
+    ],
   },
   {
     name: 'Triple twist',
