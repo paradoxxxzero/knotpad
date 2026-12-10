@@ -25,10 +25,17 @@ const DEFAULT_OPTIONS = {
   projection: 'perspective',
   fov: 48,
   glow: true,
+  bloom: true,
+  glowStrength: 1.4,
+  glowThreshold: 0.5,
+  glowBlur: 2.2,
+  exposure: 1.05,
   wireframe: false,
   ambient: 0.22,
   specular: 0.55,
   shininess: 40,
+  metalness: 0.1,
+  roughness: 0.6,
   supersampling: 1,
   liftAnim: 0,
   liftSpeed: 0.5,
@@ -71,12 +78,14 @@ export default function App() {
   const [animTime, setAnimTime] = useState(0)
   useEffect(() => {
     if (!options.liftAnim) return
-    let start = performance.now()
+    const start = performance.now()
+    let frame
     const tick = () => {
       setAnimTime((performance.now() - start) * 0.001)
-      requestAnimationFrame(tick)
+      frame = requestAnimationFrame(tick)
     }
-    requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
   }, [options.liftAnim])
   const curves = useMemo(
     () => diagramToCurves(knot, {

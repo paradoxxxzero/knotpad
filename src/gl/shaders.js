@@ -46,6 +46,53 @@ void main() {
     fragColor = vec4(base, uAlpha);
     return;
   }
+  if (uShading == 5) {
+    // Glass: fresnel-weighted transparency with sharp highlights.
+    vec3 Ng = normalize(vNormal);
+    vec3 Vg = normalize(uCamera - vWorld);
+    if (dot(Ng, Vg) < 0.0) Ng = -Ng;
+    float fresnel = pow(1.0 - max(dot(Ng, Vg), 0.0), 3.0);
+    vec3 Lg = normalize(vec3(0.55, 0.8, 1.1));
+    vec3 Hg = normalize(Lg + Vg);
+    float specG = pow(max(dot(Ng, Hg), 0.0), max(1.0, uShininess)) * uSpecular * 1.6;
+    vec3 colorG = base * (0.3 + 0.7 * fresnel) + vec3(specG) + base * 0.12 + uEmissive;
+    float alphaG = mix(0.28, 0.9, fresnel) * uAlpha;
+    fragColor = vec4(colorG, alphaG);
+    return;
+  }
+  if (uShading == 6) {
+    // Physically based: Cook-Torrance GGX with a metalness/roughness workflow.
+    vec3 Np = normalize(vNormal);
+    vec3 Vp = normalize(uCamera - vWorld);
+    if (dot(Np, Vp) < 0.0) Np = -Np;
+    vec3 Lp = normalize(vec3(0.55, 0.8, 1.1));
+    vec3 L2p = normalize(vec3(-0.8, -0.35, -0.6));
+    vec3 Hp = normalize(Lp + Vp);
+    float NdotH = max(dot(Np, Hp), 0.0);
+    float NdotV = max(dot(Np, Vp), 0.0);
+    float NdotL = max(dot(Np, Lp), 0.0);
+    float VdotH = max(dot(Vp, Hp), 0.0);
+    float a = uRoughness * uRoughness;
+    float a2 = a * a;
+    float denoms = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    float D = a2 / (3.14159 * denoms * denoms);
+    float k = (uRoughness + 1.0) * (uRoughness + 1.0) / 8.0;
+    float G = (NdotV / (NdotV * (1.0 - k) + k)) * (NdotL / (NdotL * (1.0 - k) + k));
+    vec3 F0 = mix(vec3(0.04), base, uMetalness);
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - VdotH, 5.0);
+    float visibility = G / max(0.001, 4.0 * NdotV * NdotL);
+    vec3 spec = D * visibility * F;
+    // Procedural environment so metals have something to reflect.
+    vec3 R = reflect(-Vp, Np);
+    vec3 env = mix(vec3(0.015, 0.02, 0.035), vec3(0.32, 0.4, 0.55), R.y * 0.5 + 0.5);
+    env += vec3(1.0, 0.92, 0.8) * pow(max(dot(R, Lp), 0.0), 48.0) * 2.0;
+    env += base * 0.15;
+    float fill = max(dot(Np, L2p), 0.0) * 0.3;
+    vec3 diffuse = base * (1.0 - uMetalness) * (uAmbient + (1.0 - uAmbient) * (NdotL * 0.85 + fill));
+    vec3 color = diffuse + (spec + F * env * (1.0 - uRoughness * 0.6)) * max(uSpecular, 0.15) + uEmissive;
+    fragColor = vec4(color, uAlpha);
+    return;
+  }
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamera - vWorld);
   if (dot(N, V) < 0.0) N = -N;

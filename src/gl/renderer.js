@@ -1,7 +1,7 @@
 import { mat4 } from 'gl-matrix'
 import { fragmentSource, vertexSource, bloomExtractSource, blurSource, compositeSource } from './shaders.js'
 
-const SHADING = { ads: 0, gouraud: 1, unlit: 2, normal: 3, cel: 4 }
+const SHADING = { ads: 0, gouraud: 1, unlit: 2, normal: 3, cel: 4, glass: 5, pbr: 6 }
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type)
@@ -237,6 +237,14 @@ export function createRenderer(canvas) {
       gl.useProgram(program)
       gl.bindVertexArray(vao)
       const code = SHADING[options.shading] ?? 0
+      // Glass blends against the background; draw without depth writes so
+      // overlapping strands accumulate instead of occluding each other.
+      const transparent = code === SHADING.glass
+      if (transparent) {
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        gl.depthMask(false)
+      }
 
       if (options.wireframe) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuffer)
@@ -248,6 +256,11 @@ export function createRenderer(canvas) {
         gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_INT, 0)
       }
       gl.bindVertexArray(null)
+
+      if (transparent) {
+        gl.depthMask(true)
+        gl.disable(gl.BLEND)
+      }
 
       if (useBloom) {
         // Extract bright areas

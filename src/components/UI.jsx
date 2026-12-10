@@ -23,7 +23,7 @@ const COLORS = [
   [0.35, 0.95, 0.7],
   [1.0, 0.62, 0.35],
 ]
-const SHADING_MODES = ['ads', 'gouraud', 'unlit', 'normal', 'cel']
+const SHADING_MODES = ['ads', 'gouraud', 'unlit', 'normal', 'cel', 'glass', 'pbr']
 const PROJECTIONS = ['perspective', 'orthographic']
 
 export default function UI({
@@ -183,6 +183,8 @@ export default function UI({
                   <NumberControl label="Ambient" value={options.ambient} step={0.05} min={0} max={1} onChange={(v) => setOption('ambient', v)} />
                   <NumberControl label="Specular" value={options.specular} step={0.05} min={0} max={1.5} onChange={(v) => setOption('specular', v)} />
                   <NumberControl label="Shininess" value={options.shininess} step={1} min={1} max={128} onChange={(v) => setOption('shininess', v)} />
+                  <NumberControl label="Metalness" value={options.metalness ?? 0} step={0.05} min={0} max={1} onChange={(v) => setOption('metalness', v)} />
+                  <NumberControl label="Roughness" value={options.roughness ?? 0.85} step={0.05} min={0.05} max={1} onChange={(v) => setOption('roughness', v)} />
                   <label className="number">
                     <span className="number-label">Glow</span>
                     <input type="checkbox" checked={options.glow} onChange={(e) => setOption('glow', e.target.checked)} />
@@ -191,6 +193,17 @@ export default function UI({
                     <span className="number-label">Wireframe</span>
                     <input type="checkbox" checked={options.wireframe} onChange={(e) => setOption('wireframe', e.target.checked)} />
                   </label>
+                </div>
+                <div className="control-cluster">
+                  <span className="cluster-label">BLOOM</span>
+                  <label className="number">
+                    <span className="number-label">Bloom</span>
+                    <input type="checkbox" checked={!!options.bloom} onChange={(e) => setOption('bloom', e.target.checked)} />
+                  </label>
+                  <NumberControl label="Strength" value={options.glowStrength ?? 1} step={0.1} min={0} max={3} onChange={(v) => setOption('glowStrength', v)} />
+                  <NumberControl label="Threshold" value={options.glowThreshold ?? 0.8} step={0.05} min={0} max={2} onChange={(v) => setOption('glowThreshold', v)} />
+                  <NumberControl label="Blur" value={options.glowBlur ?? 2} step={0.5} min={0} max={8} onChange={(v) => setOption('glowBlur', v)} />
+                  <NumberControl label="Exposure" value={options.exposure ?? 1} step={0.05} min={0.2} max={3} onChange={(v) => setOption('exposure', v)} />
                 </div>
                 <div className="control-cluster">
                   <span className="cluster-label">GEOMETRY</span>
