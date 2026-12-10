@@ -8,6 +8,8 @@
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
     overflow: hidden;
     margin: 0;
     height: 100%;
@@ -54,6 +56,14 @@ select option {
     background-color: rgba(25, 25, 25);
 }
 
+input {
+    color: white;
+    border: none;
+    background-color: rgba(150, 150, 150, 0.15);
+    font-size: 1.5em;
+    padding: 0.25em;
+}
+
 .webgl-canvas {
     position: fixed;
     inset: 0;
@@ -95,6 +105,7 @@ select option {
 .ui input,
 .ui button,
 .ui label,
+.ui select,
 .ui svg,
 .ui [title] {
     pointer-events: all;
@@ -176,6 +187,13 @@ select option {
     height: 1.5em;
 }
 
+/* Fracture-style icons carry no intrinsic size; keep them at the old
+   1em-in-button proportions instead of filling the button box. */
+.button svg {
+    width: 1em;
+    height: 1em;
+}
+
 .controls {
     display: flex;
     flex-direction: column;
@@ -197,6 +215,10 @@ select option {
     padding-right: 0.5em;
     touch-action: pan-y;
 }
+.controls-full,
+.controls-full .number {
+    align-items: flex-start;
+}
 
 /* Right-hand column: LIGHT + BLOOM clusters, pushed to the right edge. */
 .controls-side {
@@ -209,6 +231,10 @@ select option {
     overflow-y: auto;
     padding-left: 0.5em;
     touch-action: pan-y;
+}
+.controls-side,
+.controls-side .number {
+    align-items: flex-end;
 }
 
 /* Bottom strip: GEOMETRY cluster laid out horizontally. */
@@ -642,6 +668,10 @@ select option {
 }
 .presets-actions > *:hover {
     background: rgba(255, 255, 255, 0.1);
+}
+.presets-action svg {
+    height: 1em;
+    width: 1em;
 }
 
 .presets-list {

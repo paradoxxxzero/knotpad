@@ -9,9 +9,11 @@ import { presets } from "../core/library.js";
 import { COLOR_BY_OPTIONS } from "../core/knotColor.js";
 import { ambiances, ambianceNames } from "../gl/ambiances.js";
 import {
+  contrastIcon,
   diagramIcon,
   eyeIcon,
   infoIcon,
+  noContrastIcon,
   playIcon,
   presetsIcon,
   resetIcon,
@@ -174,11 +176,11 @@ export default function UI({
               {detailed ? (
                 <button
                   type="button"
-                  className={`button ${readable ? "active" : ""}`}
+                  className="button"
                   onClick={() => setOption("readable", !readable)}
                   title="Readable controls"
                 >
-                  A
+                  {readable ? contrastIcon : noContrastIcon}
                 </button>
               ) : null}
             </div>
