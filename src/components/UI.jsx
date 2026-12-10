@@ -1,12 +1,12 @@
-import { useEffect } from 'react'
-import BraidInput from './BraidInput.jsx'
-import DiagramPanel from './DiagramPanel.jsx'
-import NumberControl from './Number.jsx'
-import Presets from './Presets.jsx'
-import Select from './Select.jsx'
-import { presets } from '../core/library.js'
-import { COLOR_BY_OPTIONS } from '../core/knotColor.js'
-import { ambiances, ambianceNames } from '../gl/ambiances.js'
+import { useEffect } from "react";
+import BraidInput from "./BraidInput.jsx";
+import DiagramPanel from "./DiagramPanel.jsx";
+import NumberControl from "./Number.jsx";
+import Presets from "./Presets.jsx";
+import Select from "./Select.jsx";
+import { presets } from "../core/library.js";
+import { COLOR_BY_OPTIONS } from "../core/knotColor.js";
+import { ambiances, ambianceNames } from "../gl/ambiances.js";
 import {
   diagramIcon,
   eyeIcon,
@@ -14,17 +14,25 @@ import {
   presetsIcon,
   resetIcon,
   stopIcon,
-} from './icons.jsx'
+} from "./icons.jsx";
 
-const DENSITIES = ['simple', 'advanced', 'full', 'empty']
+const DENSITIES = ["simple", "advanced", "full", "empty"];
 const COLORS = [
   [0.35, 0.72, 1.0],
   [0.75, 0.45, 1.0],
   [0.35, 0.95, 0.7],
   [1.0, 0.62, 0.35],
-]
-const SHADING_MODES = ['ads', 'gouraud', 'unlit', 'normal', 'cel', 'glass', 'pbr']
-const PROJECTIONS = ['perspective', 'orthographic']
+];
+const SHADING_MODES = [
+  "ads",
+  "gouraud",
+  "unlit",
+  "normal",
+  "cel",
+  "glass",
+  "pbr",
+];
+const PROJECTIONS = ["perspective", "orthographic"];
 
 export default function UI({
   braidText,
@@ -40,41 +48,59 @@ export default function UI({
   onAmbiance,
   cameraRef,
 }) {
-  const { density, readable, spin, showDiagram, expanded, mode, height, radius, color, showPresets } = options
-  const detailed = density === 'advanced' || density === 'full'
-  const visible = density !== 'empty'
+  const {
+    density,
+    readable,
+    spin,
+    showDiagram,
+    expanded,
+    mode,
+    height,
+    radius,
+    color,
+    showPresets,
+  } = options;
+  const detailed = density === "advanced" || density === "full";
+  const visible = density !== "empty";
+  const diagramVisible = showDiagram && visible;
 
   const cycleDensity = () =>
-    setOption('density', DENSITIES[(DENSITIES.indexOf(density) + 1) % DENSITIES.length])
+    setOption(
+      "density",
+      DENSITIES[(DENSITIES.indexOf(density) + 1) % DENSITIES.length],
+    );
 
   const resetCamera = () => {
-    const cam = cameraRef.current
-    if (!cam) return
-    cam.yaw = 1.0
-    cam.pitch = 0.25
-    cam.distance = 7.5
-    cam.fov = 48
-    cam.projection = 'perspective'
-  }
+    const cam = cameraRef.current;
+    if (!cam) return;
+    cam.yaw = 1.0;
+    cam.pitch = 0.25;
+    cam.distance = 7.5;
+    cam.fov = 48;
+    cam.projection = "perspective";
+  };
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target?.tagName === 'INPUT') return
-      if (e.key === 'Escape') setOption('showPresets', false)
-      if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-        e.preventDefault()
-        const index = presets.findIndex((p) => p.name === knot.name)
+      if (e.target?.tagName === "INPUT") return;
+      if (e.key === "Escape") setOption("showPresets", false);
+      if (e.ctrlKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        const index = presets.findIndex((p) => p.name === knot.name);
         const next = Math.min(
           presets.length - 1,
-          Math.max(0, (index < 0 ? 0 : index) + (e.key === 'ArrowRight' ? 1 : -1))
-        )
-        onPreset(presets[next])
+          Math.max(
+            0,
+            (index < 0 ? 0 : index) + (e.key === "ArrowRight" ? 1 : -1),
+          ),
+        );
+        onPreset(presets[next]);
       }
-      if (e.key === 'h') cycleDensity()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [knot.name, onPreset, setOption, density])
+      if (e.key === "h") cycleDensity();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [knot.name, onPreset, setOption, density]);
 
   return (
     <>
@@ -82,35 +108,47 @@ export default function UI({
         open={showPresets}
         current={knot.name}
         onPreset={onPreset}
-        onClose={() => setOption('showPresets', false)}
+        onClose={() => setOption("showPresets", false)}
       />
-      <main className={`ui ${readable ? 'readable' : ''}`}>
+      <main
+        className={`ui ${readable ? "readable" : ""} ${diagramVisible ? "has-diagram" : ""}`}
+      >
         <div className="ui-row ui-row-top">
           <aside className="controls">
             <div className="subcontrols">
-              <button type="button" className="button" onClick={cycleDensity} title="UI density (H)">
+              <button
+                type="button"
+                className="button"
+                onClick={cycleDensity}
+                title="UI density (H)"
+              >
                 {eyeIcon}
               </button>
               {visible ? (
                 <button
                   type="button"
                   className="button"
-                  onClick={() => setOption('spin', !spin)}
-                  title={spin ? 'Stop rotation' : 'Auto-rotate'}
+                  onClick={() => setOption("spin", !spin)}
+                  title={spin ? "Stop rotation" : "Auto-rotate"}
                 >
                   {spin ? stopIcon : playIcon}
                 </button>
               ) : null}
               {visible ? (
-                <button type="button" className="button" onClick={resetCamera} title="Reset camera">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={resetCamera}
+                  title="Reset camera"
+                >
                   {resetIcon}
                 </button>
               ) : null}
               {visible ? (
                 <button
                   type="button"
-                  className={`button ${showDiagram ? 'active' : ''}`}
-                  onClick={() => setOption('showDiagram', !showDiagram)}
+                  className={`button ${showDiagram ? "active" : ""}`}
+                  onClick={() => setOption("showDiagram", !showDiagram)}
                   title="Toggle diagram panel"
                 >
                   {diagramIcon}
@@ -119,8 +157,8 @@ export default function UI({
               {detailed ? (
                 <button
                   type="button"
-                  className={`button ${readable ? 'active' : ''}`}
-                  onClick={() => setOption('readable', !readable)}
+                  className={`button ${readable ? "active" : ""}`}
+                  onClick={() => setOption("readable", !readable)}
                   title="Readable controls"
                 >
                   A
@@ -128,6 +166,15 @@ export default function UI({
               ) : null}
             </div>
           </aside>
+          {visible ? (
+            <BraidInput
+              text={braidText}
+              parse={parse}
+              knot={knot}
+              source={source}
+              onChange={onBraidChange}
+            />
+          ) : null}
         </div>
 
         <div className="ui-row ui-row-middle">
@@ -141,9 +188,11 @@ export default function UI({
                       <button
                         key={i}
                         type="button"
-                        className={`swatch ${color.join(',') === c.join(',') ? 'active' : ''}`}
-                        style={{ background: `rgb(${c.map((v) => Math.round(v * 255)).join(',')})` }}
-                        onClick={() => setOption('color', c)}
+                        className={`swatch ${color.join(",") === c.join(",") ? "active" : ""}`}
+                        style={{
+                          background: `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`,
+                        }}
+                        onClick={() => setOption("color", c)}
                         title="Tube color"
                       />
                     ))}
@@ -154,70 +203,155 @@ export default function UI({
                   <Select
                     label="Ambiance"
                     value={options.ambiance}
-                    options={ambianceNames.map((n) => ({ value: n, label: ambiances[n]?.label || n }))}
+                    options={ambianceNames.map((n) => ({
+                      value: n,
+                      label: ambiances[n]?.label || n,
+                    }))}
                     onChange={onAmbiance}
                   />
                   <Select
                     label="Shading"
                     value={options.shading}
                     options={SHADING_MODES}
-                    onChange={(v) => setOption('shading', v)}
+                    onChange={(v) => setOption("shading", v)}
                   />
                   <Select
                     label="Color by"
-                    value={options.colorBy ?? 'none'}
+                    value={options.colorBy ?? "none"}
                     options={COLOR_BY_OPTIONS}
-                    onChange={(v) => setOption('colorBy', v)}
+                    onChange={(v) => setOption("colorBy", v)}
                   />
                   <Select
                     label="Projection"
                     value={options.projection}
                     options={PROJECTIONS}
-                    onChange={(v) => setOption('projection', v)}
+                    onChange={(v) => setOption("projection", v)}
                   />
-                  <NumberControl label="FOV" value={options.fov} step={1} min={10} max={120} onChange={(v) => setOption('fov', v)} />
-                  <NumberControl label="Supersampling" value={options.supersampling} step={0.5} min={1} max={3} onChange={(v) => setOption('supersampling', v)} />
-                </div>
-                <div className="control-cluster">
-                  <span className="cluster-label">LIGHT</span>
-                  <NumberControl label="Ambient" value={options.ambient} step={0.05} min={0} max={1} onChange={(v) => setOption('ambient', v)} />
-                  <NumberControl label="Specular" value={options.specular} step={0.05} min={0} max={1.5} onChange={(v) => setOption('specular', v)} />
-                  <NumberControl label="Shininess" value={options.shininess} step={1} min={1} max={128} onChange={(v) => setOption('shininess', v)} />
-                  <NumberControl label="Metalness" value={options.metalness ?? 0} step={0.05} min={0} max={1} onChange={(v) => setOption('metalness', v)} />
-                  <NumberControl label="Roughness" value={options.roughness ?? 0.85} step={0.05} min={0.05} max={1} onChange={(v) => setOption('roughness', v)} />
-                  <label className="number">
-                    <span className="number-label">Glow</span>
-                    <input type="checkbox" checked={options.glow} onChange={(e) => setOption('glow', e.target.checked)} />
-                  </label>
-                  <label className="number">
-                    <span className="number-label">Wireframe</span>
-                    <input type="checkbox" checked={options.wireframe} onChange={(e) => setOption('wireframe', e.target.checked)} />
-                  </label>
-                </div>
-                <div className="control-cluster">
-                  <span className="cluster-label">BLOOM</span>
-                  <label className="number">
-                    <span className="number-label">Bloom</span>
-                    <input type="checkbox" checked={!!options.bloom} onChange={(e) => setOption('bloom', e.target.checked)} />
-                  </label>
-                  <NumberControl label="Strength" value={options.glowStrength ?? 1} step={0.1} min={0} max={3} onChange={(v) => setOption('glowStrength', v)} />
-                  <NumberControl label="Threshold" value={options.glowThreshold ?? 0.8} step={0.05} min={0} max={2} onChange={(v) => setOption('glowThreshold', v)} />
-                  <NumberControl label="Blur" value={options.glowBlur ?? 2} step={0.5} min={0} max={8} onChange={(v) => setOption('glowBlur', v)} />
-                  <NumberControl label="Exposure" value={options.exposure ?? 1} step={0.05} min={0.2} max={3} onChange={(v) => setOption('exposure', v)} />
-                </div>
-                <div className="control-cluster">
-                  <span className="cluster-label">GEOMETRY</span>
-                  <NumberControl label="Lift" value={height} step={0.05} min={0} max={1.5} onChange={(v) => setOption('height', v)} />
-                  <NumberControl label="Tube" value={radius} step={0.01} min={0.02} max={0.3} onChange={(v) => setOption('radius', v)} />
-                  <NumberControl label="Lift Anim" value={options.liftAnim || 0} step={0.1} min={0} max={3} onChange={(v) => setOption('liftAnim', v)} />
-                  <NumberControl label="Wave Scale" value={options.liftSpeed ?? 0.5} step={0.05} min={0} max={2} onChange={(v) => setOption('liftSpeed', v)} />
-                  <NumberControl label="Lift Chaos" value={options.liftChaos || 0.1} step={0.05} min={0} max={1} onChange={(v) => setOption('liftChaos', v)} />
+                  <NumberControl
+                    label="FOV"
+                    value={options.fov}
+                    step={1}
+                    min={10}
+                    max={120}
+                    onChange={(v) => setOption("fov", v)}
+                  />
+                  <NumberControl
+                    label="Supersampling"
+                    value={options.supersampling}
+                    step={0.5}
+                    min={1}
+                    max={3}
+                    onChange={(v) => setOption("supersampling", v)}
+                  />
                 </div>
               </>
             ) : null}
           </aside>
-          {visible ? (
-            <BraidInput text={braidText} parse={parse} knot={knot} source={source} onChange={onBraidChange} />
+          {detailed ? (
+            <aside className="controls-side">
+              <div className="control-cluster">
+                <span className="cluster-label">LIGHT</span>
+                <NumberControl
+                  label="Ambient"
+                  value={options.ambient}
+                  step={0.05}
+                  min={0}
+                  max={1}
+                  onChange={(v) => setOption("ambient", v)}
+                />
+                <NumberControl
+                  label="Specular"
+                  value={options.specular}
+                  step={0.05}
+                  min={0}
+                  max={1.5}
+                  onChange={(v) => setOption("specular", v)}
+                />
+                <NumberControl
+                  label="Shininess"
+                  value={options.shininess}
+                  step={1}
+                  min={1}
+                  max={128}
+                  onChange={(v) => setOption("shininess", v)}
+                />
+                <NumberControl
+                  label="Metalness"
+                  value={options.metalness ?? 0}
+                  step={0.05}
+                  min={0}
+                  max={1}
+                  onChange={(v) => setOption("metalness", v)}
+                />
+                <NumberControl
+                  label="Roughness"
+                  value={options.roughness ?? 0.85}
+                  step={0.05}
+                  min={0.05}
+                  max={1}
+                  onChange={(v) => setOption("roughness", v)}
+                />
+                <label className="number">
+                  <span className="number-label">Glow</span>
+                  <input
+                    type="checkbox"
+                    checked={options.glow}
+                    onChange={(e) => setOption("glow", e.target.checked)}
+                  />
+                </label>
+                <label className="number">
+                  <span className="number-label">Wireframe</span>
+                  <input
+                    type="checkbox"
+                    checked={options.wireframe}
+                    onChange={(e) => setOption("wireframe", e.target.checked)}
+                  />
+                </label>
+              </div>
+              <div className="control-cluster">
+                <span className="cluster-label">BLOOM</span>
+                <label className="number">
+                  <span className="number-label">Bloom</span>
+                  <input
+                    type="checkbox"
+                    checked={!!options.bloom}
+                    onChange={(e) => setOption("bloom", e.target.checked)}
+                  />
+                </label>
+                <NumberControl
+                  label="Strength"
+                  value={options.glowStrength ?? 1}
+                  step={0.1}
+                  min={0}
+                  max={3}
+                  onChange={(v) => setOption("glowStrength", v)}
+                />
+                <NumberControl
+                  label="Threshold"
+                  value={options.glowThreshold ?? 0.8}
+                  step={0.05}
+                  min={0}
+                  max={2}
+                  onChange={(v) => setOption("glowThreshold", v)}
+                />
+                <NumberControl
+                  label="Blur"
+                  value={options.glowBlur ?? 2}
+                  step={0.5}
+                  min={0}
+                  max={8}
+                  onChange={(v) => setOption("glowBlur", v)}
+                />
+                <NumberControl
+                  label="Exposure"
+                  value={options.exposure ?? 1}
+                  step={0.05}
+                  min={0.2}
+                  max={3}
+                  onChange={(v) => setOption("exposure", v)}
+                />
+              </div>
+            </aside>
           ) : null}
         </div>
 
@@ -226,7 +360,7 @@ export default function UI({
             <button
               type="button"
               className="preset-button button"
-              onClick={() => setOption('showPresets', true)}
+              onClick={() => setOption("showPresets", true)}
               title="Knot library"
             >
               {presetsIcon}
@@ -234,26 +368,77 @@ export default function UI({
           ) : null}
           {visible ? (
             <div className="status">
-              {knot.name} · {knot.strands} {knot.strands === 1 ? 'strand' : 'strands'} · {knot.crossingsCount}{' '}
-              {knot.crossingsCount === 1 ? 'crossing' : 'crossings'}
-              <span className="status-hint">drag to rotate · scroll to zoom · click crossings to flip</span>
+              {knot.name} · {knot.strands}{" "}
+              {knot.strands === 1 ? "strand" : "strands"} ·{" "}
+              {knot.crossingsCount}{" "}
+              {knot.crossingsCount === 1 ? "crossing" : "crossings"}
+              <span className="status-hint">
+                drag to rotate · scroll to zoom · click crossings to flip
+              </span>
             </div>
+          ) : null}
+          {detailed && visible ? (
+            <div className="bottom-controls">
+              <div className="control-cluster">
+                <span className="cluster-label">GEOMETRY</span>
+                <NumberControl
+                  label="Lift"
+                  value={height}
+                  step={0.05}
+                  min={0}
+                  max={1.5}
+                  onChange={(v) => setOption("height", v)}
+                />
+                <NumberControl
+                  label="Tube"
+                  value={radius}
+                  step={0.01}
+                  min={0.02}
+                  max={0.3}
+                  onChange={(v) => setOption("radius", v)}
+                />
+                <NumberControl
+                  label="Lift Anim"
+                  value={options.liftAnim || 0}
+                  step={0.1}
+                  min={0}
+                  max={3}
+                  onChange={(v) => setOption("liftAnim", v)}
+                />
+                <NumberControl
+                  label="Wave Scale"
+                  value={options.liftSpeed ?? 0.5}
+                  step={0.05}
+                  min={0}
+                  max={2}
+                  onChange={(v) => setOption("liftSpeed", v)}
+                />
+                <NumberControl
+                  label="Lift Chaos"
+                  value={options.liftChaos || 0.1}
+                  step={0.05}
+                  min={0}
+                  max={1}
+                  onChange={(v) => setOption("liftChaos", v)}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {showDiagram && visible ? (
+            <DiagramPanel
+              diagram={knot}
+              mode={mode}
+              expanded={expanded}
+              onMode={(m) => setOption("mode", m)}
+              onExpand={() => setOption("expanded", !expanded)}
+              onHide={() => setOption("showDiagram", false)}
+              onDraw={onDraw}
+              onFlip={onFlip}
+            />
           ) : null}
         </div>
       </main>
-
-      {showDiagram && visible ? (
-        <DiagramPanel
-          diagram={knot}
-          mode={mode}
-          expanded={expanded}
-          onMode={(m) => setOption('mode', m)}
-          onExpand={() => setOption('expanded', !expanded)}
-          onHide={() => setOption('showDiagram', false)}
-          onDraw={onDraw}
-          onFlip={onFlip}
-        />
-      ) : null}
     </>
-  )
+  );
 }
