@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { arcLengths, catmullRomClosed, smoothClosed } from '../core/geometry.js'
-import { diagramFromDrawing } from '../core/draw.js'
+import { arcLengths } from '../core/geometry.js'
+import { DRAW_SUB, diagramFromDrawing, displayCurve } from '../core/draw.js'
 import { closeIcon, expandIcon, drawIcon } from './icons.jsx'
 
 function fitViewBox(diagram) {
@@ -125,7 +125,16 @@ export default function DiagramPanel({
     } catch { /* synthetic events */ }
     if (mode === 'draw' && drawingRef.current) {
       const drawn = drawingRef.current
-      if (drawn.length >= 6) onDraw(diagramFromDrawing(drawn, diagram.source === 'draw' ? diagram : null))
+      if (drawn.length >= 6) {
+        onDraw(diagramFromDrawing(drawn, diagram.source === 'draw' ? diagram : null))
+      } else {
+        // A click without dragging flips the crossing under the pointer.
+        const [px, py] = drawn[0]
+        const hit = diagram.crossings.findIndex(
+          (c) => Math.hypot(c.x - px, c.y - py) < stroke * 3.2
+        )
+        if (hit >= 0) onFlip(hit)
+      }
       drawingRef.current = null
       setDrawing(null)
     } else if (mode === 'edit' && dragIndex.current >= 0 && editRef.current) {
@@ -134,9 +143,9 @@ export default function DiagramPanel({
     }
   }
 
-  const SUB = 4
+  const SUB = DRAW_SUB
   const smoothComponents = diagram.components.map((c) =>
-    smoothClosed(catmullRomClosed(c.points, SUB), 0.12, 1)
+    c.display ?? displayCurve(c.points)
   )
   const arcsByComp = smoothComponents.map((p) => arcLengths(p, true))
   const oldArcs = diagram.components.map((c) => arcLengths(c.points, true))
@@ -145,11 +154,14 @@ export default function DiagramPanel({
     Math.min(0.24, arcsByComp[0].at(-1) / (diagram.crossingsCount * 6 + 6))
   )
 
-  // Crossing arc positions refer to the original polyline; remap them onto the
-  // densified smooth curve so every gap has the same width.
+  // Gap positions must live in the same space as the rendered curve. Drawings
+  // detect crossings on their display curve, so their arcs are used directly.
+  // Braid endpoints refer to the component polyline: remap the sample index
+  // onto the densified smooth curve (legacy drawings only get the scaled arc).
   const mappedArc = (endpoint, ci) => {
     if (endpoint.comp !== ci) return null
-    if (endpoint.pointIndex !== undefined) {
+    if (diagram.components[ci].display) return endpoint.arc
+    if (diagram.source !== 'draw' && endpoint.pointIndex !== undefined) {
       return arcsByComp[ci][endpoint.pointIndex * SUB] ?? endpoint.arc
     }
     const oldTotal = oldArcs[ci].at(-1) || 1

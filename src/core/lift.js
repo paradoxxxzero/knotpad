@@ -39,7 +39,10 @@ export function diagramToCurves(diagram, { height = 0.45, time = 0, waveScale = 
   for (let comp = 0; comp < diagram.components.length; comp++) {
     const raw = diagram.components[comp].points
     if (raw.length < 3) continue
-    const flat = resampleClosed(raw, 0.1)
+    // Drawings carry the exact curve the 2D panel renders, and their endpoint
+    // arcs are measured on it; braids use their (already dense) samples.
+    const base = diagram.components[comp].display ?? raw
+    const flat = resampleClosed(base, 0.1)
     const arcs = arcLengths(flat, true)
     const total = arcs.at(-1)
     const relevant = diagram.crossings.filter(
