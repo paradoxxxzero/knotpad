@@ -585,8 +585,9 @@ export function diagramStats(diagram) {
   }
 
   // Seifert circles; the genus formula (1 − χ)/2 applies to one-component
-  // diagrams (a link's Seifert surface may be disconnected).
-  const s = signs ? seifertCircles(structure) : null
+  // diagrams (a link's Seifert surface may be disconnected). A crossing-less
+  // diagram needs no smoothing: each component is already one circle.
+  const s = crossingsCount === 0 ? comps.length : signs ? seifertCircles(structure) : null
   let genus = null
   if (typeof s === 'number' && !isLink) {
     const g = (1 - (s - crossingsCount)) / 2

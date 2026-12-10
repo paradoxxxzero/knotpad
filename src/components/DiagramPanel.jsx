@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { arcLengths } from '../core/geometry.js'
-import { DRAW_SUB, diagramFromDrawing, displayCurve } from '../core/draw.js'
+import { DRAW_SUB, closingBridge, diagramFromDrawing, displayCurve } from '../core/draw.js'
 import { closeIcon, expandIcon, drawIcon } from './icons.jsx'
 
 function fitViewBox(diagram) {
@@ -80,13 +80,16 @@ export default function DiagramPanel({
   const onPointerDown = (e) => {
     if (e.button !== 0) return
     const p = toSvg(e)
-    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
     if (mode === 'draw') {
+      // Capture only where a drag follows: capturing in view mode would
+      // retarget the click away from the crossing hit circles.
+      try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
       drawingRef.current = [p]
       setDrawing([p])
       return
     }
     if (mode === 'edit' && editPoints) {
+      try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
       let best = -1
       let bestD = stroke * 5
       editPoints.forEach((pt, i) => {
@@ -138,7 +141,9 @@ export default function DiagramPanel({
       drawingRef.current = null
       setDrawing(null)
     } else if (mode === 'edit' && dragIndex.current >= 0 && editRef.current) {
-      onDraw(diagramFromDrawing(editRef.current, diagram))
+      // The curve is already closed (possibly with a bridge): rebuild
+      // crossings as drawn, without adding another closing bridge.
+      onDraw(diagramFromDrawing(editRef.current, diagram, { close: false }))
       dragIndex.current = null
     }
   }
@@ -200,6 +205,24 @@ export default function DiagramPanel({
       .filter(Boolean)
   }
 
+  // Ghost of the automatic closure while tracing: the dashed bridge shows
+  // how the stroke will join back onto its start.
+  const closingPreview = (pts) => {
+    const bridge = closingBridge(pts)
+    if (!bridge) return null
+    const path = [pts.at(-1), ...bridge, pts[0]]
+    return (
+      <polyline
+        points={path.map((p) => p.join(',')).join(' ')}
+        fill="none"
+        stroke="rgba(80,200,255,0.4)"
+        strokeWidth={stroke}
+        strokeDasharray={`${stroke * 2.4} ${stroke * 2}`}
+        pointerEvents="none"
+      />
+    )
+  }
+
   return (
     <section className={`diagram-panel ${expanded ? 'expanded' : ''} mode-${mode}`}>
       <header className="diagram-header">
@@ -223,13 +246,13 @@ export default function DiagramPanel({
           {closeIcon}
         </button>
       </header>
-      {mode !== 'view' ? (
-        <div className="diagram-hint">
-          {mode === 'draw'
-            ? 'Drag to trace a closed curve — release to lift it into 3D.'
+      <div className="diagram-hint">
+        {mode === 'view'
+          ? 'Click a crossing to flip it over / under.'
+          : mode === 'draw'
+            ? 'Drag to trace a closed curve — it closes itself along its own direction. Release to lift it into 3D.'
             : 'Drag a point, then release to rebuild crossings.'}
-        </div>
-      ) : null}
+      </div>
       <svg
         ref={svgRef}
         className="diagram-svg"
@@ -255,7 +278,7 @@ export default function DiagramPanel({
             />
           ))
         )}
-        {mode === 'view'
+        {mode !== 'edit'
           ? diagram.crossings.map((c, i) => (
               <circle
                 key={`hit-${i}`}
@@ -276,13 +299,16 @@ export default function DiagramPanel({
           ))
         ) : null}
         {drawing ? (
-          <polyline
-            points={drawing.map((p) => p.join(',')).join(' ')}
-            fill="none"
-            stroke="rgba(80,200,255,0.9)"
-            strokeWidth={stroke}
-            pointerEvents="none"
-          />
+          <>
+            <polyline
+              points={drawing.map((p) => p.join(',')).join(' ')}
+              fill="none"
+              stroke="rgba(80,200,255,0.9)"
+              strokeWidth={stroke}
+              pointerEvents="none"
+            />
+            {closingPreview(drawing)}
+          </>
         ) : null}
       </svg>
     </section>
