@@ -82,14 +82,22 @@ export function createRenderer(canvas) {
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
   gl.bindVertexArray(null)
 
-  // Framebuffers
+  // Framebuffers. The bloom path needs the scene offscreen; to keep hardware
+  // anti-aliasing there (the direct path gets it from the multisampled default
+  // framebuffer), the scene renders into a multisampled renderbuffer pair and
+  // is resolve-blitted into the single-sample sceneTex the bloom passes read.
   const sceneFB = gl.createFramebuffer()
   const sceneTex = gl.createTexture()
   const sceneDepth = gl.createRenderbuffer()
+  const sceneMS = gl.createFramebuffer()
+  const msColor = gl.createRenderbuffer()
+  const msDepth = gl.createRenderbuffer()
   const bloomFB = gl.createFramebuffer()
   const bloomTex = gl.createTexture()
   const blurFB = gl.createFramebuffer()
   const blurTex = gl.createTexture()
+  const msSamples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0)
+  let msaaOK = false
 
   const loc = {
     projection: gl.getUniformLocation(program, 'uProjection'),
@@ -138,15 +146,18 @@ export function createRenderer(canvas) {
   const attachColor = (fb, tex) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+  }
+  // Check only once an FBO is fully assembled: mid-resize its attachments
+  // momentarily have mismatched sizes, which is not a real failure.
+  const checkFramebuffer = (name) => {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-      console.warn('knotpad: incomplete framebuffer', fb)
+      console.warn(`knotpad: incomplete framebuffer (${name})`)
     }
   }
 
-  const resize = (w, h) => {
-    const dpr = Math.min(window.devicePixelRatio || 1, options.supersampling)
-    const width = Math.max(1, Math.round(w * dpr))
-    const height = Math.max(1, Math.round(h * dpr))
+  // w and h are already in device pixels (render() scales by the supersampling
+  // factor before calling).
+  const resize = (width, height) => {
     // RGBA16F attachments need EXT_color_buffer_float (or _half_float); fall back to RGBA8.
     const internal = floatColorOk ? gl.RGBA16F : gl.RGBA8
     const type = floatColorOk ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE
@@ -162,9 +173,26 @@ export function createRenderer(canvas) {
     gl.bindRenderbuffer(gl.RENDERBUFFER, sceneDepth)
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sceneDepth)
+    checkFramebuffer('scene')
+
+    // Multisampled scene target; if the driver refuses (e.g. float MSAA),
+    // msaaOK stays false and the bloom path falls back to single-sample.
+    msaaOK = false
+    if (msSamples > 1) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, msColor)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msSamples, internal, width, height)
+      gl.bindRenderbuffer(gl.RENDERBUFFER, msDepth)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msSamples, gl.DEPTH_COMPONENT24, width, height)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneMS)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msDepth)
+      msaaOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+    }
 
     attachColor(bloomFB, bloomTex)
+    checkFramebuffer('bloom')
     attachColor(blurFB, blurTex)
+    checkFramebuffer('blur')
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
@@ -217,7 +245,9 @@ export function createRenderer(canvas) {
       gl.clearColor(...options.background, 1)
     },
     render(camera) {
-      const dpr = Math.min(window.devicePixelRatio || 1, options.supersampling)
+      // Supersampling is the absolute render scale over CSS pixels: 1 = CSS
+      // resolution, 2 = 2x in each axis, and so on.
+      const dpr = Math.max(0.5, options.supersampling || 1)
       const width = Math.max(1, Math.round(canvas.clientWidth * dpr))
       const height = Math.max(1, Math.round(canvas.clientHeight * dpr))
       if (canvas.width !== width || canvas.height !== height) {
@@ -228,9 +258,9 @@ export function createRenderer(canvas) {
       gl.viewport(0, 0, canvas.width, canvas.height)
 
       const useBloom = options.bloom
-      // Render scene offscreen when bloom needs it, otherwise straight to the screen
-      // (the default framebuffer is multisampled, so blitting into it is illegal).
-      gl.bindFramebuffer(gl.FRAMEBUFFER, useBloom ? sceneFB : null)
+      // Render scene offscreen when bloom needs it (multisampled when the
+      // driver allows), otherwise straight to the multisampled default.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, useBloom ? (msaaOK ? sceneMS : sceneFB) : null)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.useProgram(program)
@@ -262,6 +292,16 @@ export function createRenderer(canvas) {
       }
 
       if (useBloom) {
+        // Resolve the multisampled scene into the texture the passes read.
+        if (msaaOK) {
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sceneMS)
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, sceneFB)
+          gl.blitFramebuffer(
+            0, 0, canvas.width, canvas.height,
+            0, 0, canvas.width, canvas.height,
+            gl.COLOR_BUFFER_BIT, gl.NEAREST
+          )
+        }
         // Extract bright areas
         gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFB)
         gl.viewport(0, 0, canvas.width, canvas.height)
@@ -319,12 +359,15 @@ export function createRenderer(canvas) {
       gl.deleteVertexArray(quadVAO)
       gl.deleteBuffer(quadBuffer)
       gl.deleteFramebuffer(sceneFB)
+      gl.deleteFramebuffer(sceneMS)
       gl.deleteFramebuffer(bloomFB)
       gl.deleteFramebuffer(blurFB)
       gl.deleteTexture(sceneTex)
       gl.deleteTexture(bloomTex)
       gl.deleteTexture(blurTex)
       gl.deleteRenderbuffer(sceneDepth)
+      gl.deleteRenderbuffer(msColor)
+      gl.deleteRenderbuffer(msDepth)
       gl.deleteProgram(program)
       gl.deleteProgram(extractProg)
       gl.deleteProgram(blurProg)
