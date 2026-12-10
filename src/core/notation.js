@@ -132,8 +132,3 @@ export function tokensToText(tokens) {
   return tokens.map((t) => (t.sign > 0 ? `${t.index}` : `-${t.index}`)).join(' ')
 }
 
-export const EXAMPLES = [
-  { label: 'trefoil', braid: '1 1 1' },
-  { label: 'figure-eight', braid: '1 -2 1 -2' },
-  { label: 'cinquefoil', braid: '1 1 1 1 1' },
-]

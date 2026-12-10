@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import BraidInput from './BraidInput.jsx'
 import DiagramPanel from './DiagramPanel.jsx'
-import Number from './Number.jsx'
+import NumberControl from './Number.jsx'
 import Presets from './Presets.jsx'
 import { presets } from '../core/library.js'
 import {
@@ -144,8 +144,8 @@ export default function UI({
             </aside>
             <aside className="params">
               <span className="cluster-label">GEOMETRY</span>
-              <Number label="Lift" value={height} step={0.05} min={0} max={1.5} onChange={(v) => setOption('height', v)} />
-              <Number label="Tube" value={radius} step={0.01} min={0.02} max={0.3} onChange={(v) => setOption('radius', v)} />
+              <NumberControl label="Lift" value={height} step={0.05} min={0} max={1.5} onChange={(v) => setOption('height', v)} />
+              <NumberControl label="Tube" value={radius} step={0.01} min={0.02} max={0.3} onChange={(v) => setOption('radius', v)} />
             </aside>
           </div>
         ) : null}

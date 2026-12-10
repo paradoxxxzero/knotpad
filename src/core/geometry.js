@@ -87,10 +87,9 @@ export function smoothClosed(points, amount = 0.25, iterations = 1) {
     current = current.map((p, i) => {
       const prev = current[(i - 1 + n) % n]
       const next = current[(i + 1) % n]
-      return [
-        p[0] * (1 - amount) + ((prev[0] + next[0]) / 2) * amount,
-        p[1] * (1 - amount) + ((prev[1] + next[1]) / 2) * amount,
-      ]
+      return p.map((v, d) =>
+        v * (1 - amount) + ((prev[d] + next[d]) / 2) * amount
+      )
     })
   }
   return current

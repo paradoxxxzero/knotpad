@@ -1,4 +1,4 @@
-import { arcLengths, catmullRomClosed, resampleClosed, smoothClosed } from './geometry.js'
+import { arcLengths, resampleClosed, smoothClosed } from './geometry.js'
 
 /**
  * Turn a planar diagram into 3D closed curves: over-strands rise, under-strands
@@ -16,8 +16,7 @@ export function diagramToCurves(diagram, { height = 0.45 } = {}) {
   for (let comp = 0; comp < diagram.components.length; comp++) {
     const raw = diagram.components[comp].points
     if (raw.length < 3) continue
-    const smoothed = smoothClosed(catmullRomClosed(raw, 2), 0.12, 1)
-    const flat = resampleClosed(smoothed, 0.12)
+    const flat = resampleClosed(raw, 0.1)
     const arcs = arcLengths(flat, true)
     const total = arcs.at(-1)
     const relevant = diagram.crossings.filter(
@@ -40,7 +39,7 @@ export function diagramToCurves(diagram, { height = 0.45 } = {}) {
       return [x, y, z]
     })
 
-    curves.push(catmullRomClosed(curve, 3))
+    curves.push(smoothClosed(curve, 0.35, 6))
   }
 
   // Center and scale everything into a comfortable viewing volume.

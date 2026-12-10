@@ -31,9 +31,9 @@ void main() {
   vec3 H = normalize(L1 + V);
   float specular = pow(max(dot(N, H), 0.0), 40.0) * 0.55;
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6);
-  vec3 color = uColor * (0.16 + 0.84 * diffuse)
+  vec3 color = uColor * (0.22 + 0.78 * diffuse)
              + vec3(specular)
-             + vec3(0.18, 0.48, 0.85) * rim * 0.85;
+             + uColor * rim * 0.5;
   fragColor = vec4(color, 1.0);
 }
 `

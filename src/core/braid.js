@@ -4,31 +4,26 @@ import { tokensToText } from './notation.js'
 const TAU = Math.PI * 2
 
 /**
- * Build a diagram from braid generator tokens.
+ * Build a braid closure as a smooth annular diagram.
  *
- * The braid is drawn on an annulus: the braid direction runs around the ring
- * and strand slots become concentric radii. Closing the braid is then just
- * joining the end of the circle back to its start — no long detours through
- * the plane, and the result reads like a classic knot picture.
+ * The braid direction runs around a circle and strand slots are concentric
+ * radii. Each strand is sampled on a uniform angle grid; at a generator its
+ * radius changes with a smoothstep, so strands weave over and under without
+ * any stitched polylines or seams.
  */
 export function braidToDiagram(tokens, name = 'Braid') {
   const n = tokens.length ? Math.max(...tokens.map((t) => t.index)) + 1 : 1
   const m = tokens.length
-  const radius = 1.5
-  const radialScale = 0.26
+  const radius = 1.45
+  const radialScale = 0.62
   const radiusOfSlot = (slot) => radius + ((n - 1) / 2 - slot) * radialScale
-  const angleOfGenerator = (k) => (TAU * (k + 1)) / (m + 1)
-  const halfWindow = m ? Math.min(0.22, (TAU / (m + 1)) * 0.32) : 0.2
-
-  // Paths are stored as [angle, radius] pairs until the final conversion.
-  const paths = []
-  const meta = []
-  for (let id = 0; id < n; id++) {
-    paths.push([[0, radiusOfSlot(id)]])
-    meta.push({ startSlot: id, endSlot: id, marks: [] })
-  }
+  const angleOfGenerator = (k) => (TAU * (k + 0.5)) / Math.max(1, m)
+  const samples = Math.min(900, Math.max(360, m * 120))
+  const step = TAU / samples
+  const window = Math.min(0.34, (TAU / Math.max(1, m)) * 0.35)
 
   const strandAt = Array.from({ length: n }, (_, id) => id)
+  const events = Array.from({ length: n }, () => [])
   const rawCrossings = []
 
   tokens.forEach((tok, k) => {
@@ -37,55 +32,43 @@ export function braidToDiagram(tokens, name = 'Braid') {
     const idA = strandAt[a]
     const idB = strandAt[b]
     const overId = tok.sign > 0 ? idA : idB
-    const underId = tok.sign > 0 ? idB : idA
     const theta = angleOfGenerator(k)
+    const rA = radiusOfSlot(a)
+    const rB = radiusOfSlot(b)
 
-    for (let slot = 0; slot < n; slot++) {
-      const id = strandAt[slot]
-      const path = paths[id]
-      if (slot === a || slot === b) {
-        const newSlot = slot === a ? b : a
-        path.push([theta - halfWindow, radiusOfSlot(slot)])
-        const midIndex = path.length
-        path.push([theta, (radiusOfSlot(a) + radiusOfSlot(b)) / 2])
-        path.push([theta + halfWindow, radiusOfSlot(newSlot)])
-        meta[id].marks.push({ k, pointIndex: midIndex, over: id === overId })
-      } else {
-        path.push([theta + halfWindow, radiusOfSlot(slot)])
-      }
-    }
+    events[idA].push({ theta, from: rA, to: rB, k, over: idA === overId })
+    events[idB].push({ theta, from: rB, to: rA, k, over: idB === overId })
+    rawCrossings.push({ theta, r: (rA + rB) / 2, sign: tok.sign })
 
     ;[strandAt[a], strandAt[b]] = [strandAt[b], strandAt[a]]
-    rawCrossings.push({
-      theta,
-      r: (radiusOfSlot(a) + radiusOfSlot(b)) / 2,
-      sign: tok.sign,
-    })
   })
 
-  for (let slot = 0; slot < n; slot++) {
-    const id = strandAt[slot]
-    paths[id].push([TAU, radiusOfSlot(slot)])
-    meta[id].endSlot = slot
+  const strandSamples = []
+  for (let id = 0; id < n; id++) {
+    const list = events[id]
+    const polar = []
+    for (let i = 0; i < samples; i++) {
+      const theta = i * step
+      let r = radiusOfSlot(id)
+      for (const ev of list) {
+        if (theta < ev.theta - window) break
+        if (theta <= ev.theta + window) {
+          const t = (theta - (ev.theta - window)) / (2 * window)
+          const eased = t * t * (3 - 2 * t)
+          r = ev.from + (ev.to - ev.from) * eased
+          break
+        }
+        r = ev.to
+      }
+      polar.push([r * Math.cos(theta), r * Math.sin(theta)])
+    }
+    strandSamples.push(polar)
   }
 
-  const subdivide = (path, marks, factor = 3) => {
-    const out = []
-    for (let i = 0; i < path.length - 1; i++) {
-      for (let s = 0; s < factor; s++) {
-        const t = s / factor
-        out.push([
-          path[i][0] + (path[i + 1][0] - path[i][0]) * t,
-          path[i][1] + (path[i + 1][1] - path[i][1]) * t,
-        ])
-      }
-    }
-    out.push(path.at(-1))
-    return {
-      points: out,
-      marks: marks.map((mark) => ({ ...mark, pointIndex: mark.pointIndex * factor })),
-    }
-  }
+  // At θ=2π each identity sits in some slot; the braid closure joins it to
+  // the strand that started in that same slot.
+  const endSlotOf = Array.from({ length: n }, (_, i) => i)
+  for (let slot = 0; slot < n; slot++) endSlotOf[strandAt[slot]] = slot
 
   const components = []
   const crossingEndpoints = new Map()
@@ -93,25 +76,23 @@ export function braidToDiagram(tokens, name = 'Braid') {
 
   for (let start = 0; start < n; start++) {
     if (visited.has(start)) continue
-    const polar = []
+    const points = []
     const marks = []
     let current = start
     do {
       visited.add(current)
-      const { points, marks: localMarks } = subdivide(paths[current], meta[current].marks)
-      const offset = polar.length
-      polar.push(...(offset === 0 ? points : points.slice(1)))
-      for (const mark of localMarks) {
-        marks.push({ k: mark.k, pointIndex: offset + mark.pointIndex, over: mark.over })
+      const offset = points.length
+      points.push(...strandSamples[current])
+      for (const ev of events[current]) {
+        marks.push({
+          k: ev.k,
+          pointIndex: offset + Math.round(ev.theta / step) % samples,
+          over: ev.over,
+        })
       }
-      current = meta[current].endSlot
+      current = endSlotOf[current]
     } while (current !== start && !visited.has(current))
 
-    // The last polar point sits at angle 2π, the same place as angle 0. Drop it
-    // so the loop closes through a normal segment instead of a zero-length one.
-    if (polar.length > 2 && Math.abs(polar.at(-1)[0] - TAU) < 1e-9) polar.pop()
-
-    const points = polar.map(([theta, r]) => [r * Math.cos(theta), r * Math.sin(theta)])
     const comp = components.length
     components.push({ points })
     const arcs = arcLengths(points, true)

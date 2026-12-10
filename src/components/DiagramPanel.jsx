@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { arcLengths } from '../core/geometry.js'
-import { diagramFromDrawing, tangentAt } from '../core/draw.js'
+import { arcLengths, catmullRomClosed, smoothClosed } from '../core/geometry.js'
+import { diagramFromDrawing } from '../core/draw.js'
 import { closeIcon, expandIcon, drawIcon } from './icons.jsx'
 
 function fitViewBox(diagram) {
@@ -16,8 +16,27 @@ function fitViewBox(diagram) {
   return [minX - pad, minY - pad, maxX - minX + pad * 2, maxY - minY + pad * 2]
 }
 
-const pathFor = (points) =>
-  points.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ') + ' Z'
+const fmt = (p) => `${p[0].toFixed(4)} ${p[1].toFixed(4)}`
+
+/** Smooth Catmull-Rom -> cubic Bézier path. */
+const pathFor = (points, closed = true) => {
+  const n = points.length
+  if (n < 2) return ''
+  let d = `M ${fmt(points[0])}`
+  const segments = closed ? n : n - 1
+  for (let i = 0; i < segments; i++) {
+    const p1 = points[i % n]
+    const p2 = points[(i + 1) % n]
+    const p0 = closed ? points[(i - 1 + n) % n] : points[Math.max(0, i - 1)]
+    const p3 = closed
+      ? points[(i + 2) % n]
+      : points[Math.min(n - 1, i + 2)]
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+    d += ` C ${fmt(c1)} ${fmt(c2)} ${fmt(p2)}`
+  }
+  return closed ? `${d} Z` : d
+}
 
 export default function DiagramPanel({
   diagram,
@@ -115,14 +134,59 @@ export default function DiagramPanel({
     }
   }
 
-  const arcsByComp = diagram.components.map((c) => arcLengths(c.points, true))
-  const crossingSegments = diagram.crossings.map((c) => {
-    const overComp = diagram.components[c.over.comp] ?? diagram.components[0]
-    const underComp = diagram.components[c.under.comp] ?? diagram.components[0]
-    const overDir = tangentAt(overComp.points, arcsByComp[c.over.comp] ?? [], c.over.arc).dir
-    const underDir = tangentAt(underComp.points, arcsByComp[c.under.comp] ?? [], c.under.arc).dir
-    return { c, overDir, underDir }
-  })
+  const SUB = 4
+  const smoothComponents = diagram.components.map((c) =>
+    smoothClosed(catmullRomClosed(c.points, SUB), 0.12, 1)
+  )
+  const arcsByComp = smoothComponents.map((p) => arcLengths(p, true))
+  const oldArcs = diagram.components.map((c) => arcLengths(c.points, true))
+  const gapHalf = Math.max(
+    0.06,
+    Math.min(0.24, arcsByComp[0].at(-1) / (diagram.crossingsCount * 6 + 6))
+  )
+
+  // Crossing arc positions refer to the original polyline; remap them onto the
+  // densified smooth curve so every gap has the same width.
+  const mappedArc = (endpoint, ci) => {
+    if (endpoint.comp !== ci) return null
+    if (endpoint.pointIndex !== undefined) {
+      return arcsByComp[ci][endpoint.pointIndex * SUB] ?? endpoint.arc
+    }
+    const oldTotal = oldArcs[ci].at(-1) || 1
+    return (endpoint.arc / oldTotal) * arcsByComp[ci].at(-1)
+  }
+
+  const visibleRuns = (ci) => {
+    const points = smoothComponents[ci]
+    const arcs = arcsByComp[ci]
+    const total = arcs.at(-1)
+    const under = diagram.crossings
+      .map((c) => mappedArc(c.under, ci))
+      .filter((a) => a !== null)
+    const hidden = points.map((_, i) =>
+      under.some((u) => {
+        const d = Math.abs(arcs[i] - u)
+        return Math.min(d, total - d) < gapHalf
+      })
+    )
+    const n = hidden.length
+    if (!hidden.some(Boolean)) return [pathFor(points)]
+    const starts = []
+    for (let i = 0; i < n; i++) {
+      if (!hidden[i] && hidden[(i - 1 + n) % n]) starts.push(i)
+    }
+    return starts
+      .map((start) => {
+        const run = []
+        let i = start
+        while (!hidden[i] && run.length <= n) {
+          run.push(points[i])
+          i = (i + 1) % n
+        }
+        return run.length >= 2 ? pathFor(run, false) : ''
+      })
+      .filter(Boolean)
+  }
 
   return (
     <section className={`diagram-panel ${expanded ? 'expanded' : ''} mode-${mode}`}>
@@ -165,44 +229,20 @@ export default function DiagramPanel({
         onPointerCancel={onPointerUp}
       >
         <rect x={viewBox[0]} y={viewBox[1]} width={viewBox[2]} height={viewBox[3]} fill="transparent" />
-        {diagram.components.map((comp, i) => (
-          <path
-            key={i}
-            d={pathFor(comp.points)}
-            fill="none"
-            stroke="rgba(255,255,255,0.92)"
-            strokeWidth={stroke}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            pointerEvents="none"
-          />
-        ))}
-        {crossingSegments.map(({ c, underDir }, i) => (
-          <line
-            key={`gap-${i}`}
-            x1={c.x - underDir[0] * gap}
-            y1={c.y - underDir[1] * gap}
-            x2={c.x + underDir[0] * gap}
-            y2={c.y + underDir[1] * gap}
-            stroke="#05060a"
-            strokeWidth={stroke * 2.4}
-            strokeLinecap="butt"
-            pointerEvents="none"
-          />
-        ))}
-        {crossingSegments.map(({ c, overDir }, i) => (
-          <line
-            key={`over-${i}`}
-            x1={c.x - overDir[0] * gap}
-            y1={c.y - overDir[1] * gap}
-            x2={c.x + overDir[0] * gap}
-            y2={c.y + overDir[1] * gap}
-            stroke="rgba(255,255,255,1)"
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            pointerEvents="none"
-          />
-        ))}
+        {diagram.components.flatMap((_, i) =>
+          visibleRuns(i).map((d, k) => (
+            <path
+              key={`${i}-${k}`}
+              d={d}
+              fill="none"
+              stroke="rgba(255,255,255,0.94)"
+              strokeWidth={stroke}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              pointerEvents="none"
+            />
+          ))
+        )}
         {mode === 'view'
           ? diagram.crossings.map((c, i) => (
               <circle

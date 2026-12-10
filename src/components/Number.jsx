@@ -1,4 +1,4 @@
-export default function Number({
+export default function NumberControl({
   label,
   value,
   onChange,
