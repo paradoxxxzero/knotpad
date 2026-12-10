@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import BraidInput from "./BraidInput.jsx";
 import DiagramPanel from "./DiagramPanel.jsx";
 import NumberControl from "./Number.jsx";
 import Presets from "./Presets.jsx";
+import Properties from "./Properties.jsx";
 import Select from "./Select.jsx";
 import { presets } from "../core/library.js";
 import { COLOR_BY_OPTIONS } from "../core/knotColor.js";
@@ -10,6 +11,7 @@ import { ambiances, ambianceNames } from "../gl/ambiances.js";
 import {
   diagramIcon,
   eyeIcon,
+  infoIcon,
   playIcon,
   presetsIcon,
   resetIcon,
@@ -63,6 +65,7 @@ export default function UI({
   const detailed = density === "advanced" || density === "full";
   const visible = density !== "empty";
   const diagramVisible = showDiagram && visible;
+  const [showProps, setShowProps] = useState(false);
 
   const cycleDensity = () =>
     setOption(
@@ -83,7 +86,10 @@ export default function UI({
   useEffect(() => {
     const onKey = (e) => {
       if (e.target?.tagName === "INPUT") return;
-      if (e.key === "Escape") setOption("showPresets", false);
+      if (e.key === "Escape") {
+        setOption("showPresets", false);
+        setShowProps(false);
+      }
       if (e.ctrlKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
         const index = presets.findIndex((p) => p.name === knot.name);
@@ -109,6 +115,13 @@ export default function UI({
         current={knot.name}
         onPreset={onPreset}
         onClose={() => setOption("showPresets", false)}
+      />
+      <Properties
+        open={showProps}
+        knot={knot}
+        braidText={braidText}
+        source={source}
+        onClose={() => setShowProps(false)}
       />
       <main
         className={`ui ${readable ? "readable" : ""} ${diagramVisible ? "has-diagram" : ""}`}
@@ -364,6 +377,16 @@ export default function UI({
               title="Knot library"
             >
               {presetsIcon}
+            </button>
+          ) : null}
+          {visible ? (
+            <button
+              type="button"
+              className="preset-button button props-button"
+              onClick={() => setShowProps(true)}
+              title="Knot properties"
+            >
+              {infoIcon}
             </button>
           ) : null}
           {visible ? (

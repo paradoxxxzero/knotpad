@@ -14,3 +14,4 @@ export const drawIcon = <Svg><path d="M12 19H20" /><path d="M16 4 4 16l4 4 12-12
 export const closeIcon = <Svg><path d="M5 5 19 19M19 5 5 19" /></Svg>
 export const expandIcon = <Svg><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></Svg>
 export const searchIcon = <Svg><circle cx="11" cy="11" r="6" /><path d="m16 16 5 5" /></Svg>
+export const infoIcon = <Svg><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8v.01" /></Svg>

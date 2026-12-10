@@ -82,6 +82,9 @@ export default function Presets({ open, current, onPreset, onClose }) {
                         </span>
                         <span className="preset-formula">β = {preset.braid || '(empty)'}</span>
                         <span className="preset-note">{preset.note}</span>
+                        {preset.details?.map((d, k) => (
+                          <span key={k} className="preset-detail">{d}</span>
+                        ))}
                       </span>
                     </button>
                   ))}

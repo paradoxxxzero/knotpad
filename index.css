@@ -685,6 +685,112 @@ button {
     text-align: center;
     color: rgba(255, 255, 255, 0.5);
 }
+.preset-detail {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.85em;
+}
+
+/* Properties overlay ------------------------------------------------------ */
+
+.props {
+    width: min(92vw, 640px);
+    height: auto;
+    max-height: 84vh;
+}
+.props-header {
+    align-items: center;
+}
+.props-title {
+    margin: 0;
+    font-size: 1.1em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.9);
+}
+.props-body {
+    padding: 0 0.75em 1em;
+}
+.props-section {
+    padding: 0.4em 0.3em 0.8em;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.props-section:last-child {
+    border-bottom: none;
+}
+.props-name {
+    margin: 0.2em 0 0.6em;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 1.05em;
+}
+.props-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5em;
+}
+.props-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15em;
+    padding: 0.5em 0.6em;
+    background: rgba(150, 150, 150, 0.12);
+    border-radius: 4px;
+}
+.props-stat-label {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.75em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.props-stat-value {
+    color: #4fb0ff;
+    font-size: 1.25em;
+    font-variant-numeric: tabular-nums;
+}
+.props-linking {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    margin-top: 0.6em;
+}
+.props-linking table {
+    border-collapse: collapse;
+}
+.props-linking td {
+    padding: 0.15em 0.5em;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.85);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.props-notes {
+    margin: 0.6em 0 0;
+    padding-left: 1.2em;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 0.85em;
+}
+.props-note {
+    margin: 0.2em 0 0.4em;
+}
+.props-detail {
+    margin: 0.2em 0;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.9em;
+}
+.props-hint {
+    margin: 0.4em 0;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 0.85em;
+    line-height: 1.5;
+}
+.props-button {
+    margin-left: 0.4em;
+}
+
+@media (max-width: 600px) {
+    .props-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
 
 @media (max-width: 1400px) {
     /* The bottom GEOMETRY strip needs the room; the hint is decorative. */
