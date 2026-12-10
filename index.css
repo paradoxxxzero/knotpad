@@ -485,6 +485,9 @@ input {
   appearance: none;
   width: 1.1em;
   height: 1.1em;
+  /* `.number input` gives text inputs a min-width; reset it here so the
+     checkbox stays square instead of stretching into a bar. */
+  min-width: 0;
   background: rgba(150, 150, 150, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 2px;

@@ -3,6 +3,8 @@ import { arcLengths, resampleClosed } from "./geometry.js";
 // Same Gaussian width as the lift field in core/lift.js, so colors trace
 // exactly the same neighborhood around a crossing as the 3D lift does.
 const WIDTH = 0.46;
+// Golden-angle conjugate: spreads component hues evenly for any component count.
+const GOLDEN = 0.618033988749895;
 
 const hsv = (h, s, v) => {
   const seg = Math.floor(h * 6);
@@ -26,6 +28,20 @@ const mix = (a, b, t) => [
   a[2] + (b[2] - a[2]) * t,
 ];
 
+const rgbToHsv = (r, g, b) => {
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d > 1e-12) {
+    if (max === r) h = (g - b) / d;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    if (h < 0) h += 6;
+    h /= 6;
+  }
+  return [h, max > 0 ? d / max : 0, max];
+};
+
 export const COLOR_BY_OPTIONS = [
   { value: "none", label: "Off" },
   { value: "crossing", label: "Crossing sign" },
@@ -43,7 +59,8 @@ export const COLOR_BY_OPTIONS = [
  *
  * - 'crossing': signed lift influence — warm where the strand passes over,
  *   cool where it passes under (Gaussian falloff along the curve).
- * - 'component': one hue per strand component.
+ * - 'component': one hue per strand component — component 0 takes the
+ *   selected color exactly, the rest rotate around the hue circle.
  * - 'arc': rainbow along the curve's arc length.
  *
  * @param {object} diagram knot diagram (components + crossings)
@@ -55,6 +72,7 @@ export function colorCurves(
   { colorBy = "none", color = [0.35, 0.72, 1.0], sampleStep = 0.1 } = {},
 ) {
   if (colorBy === "none") return null;
+  const [baseHue, baseSat, baseVal] = rgbToHsv(...color);
   const result = [];
 
   for (let comp = 0; comp < diagram.components.length; comp++) {
@@ -72,7 +90,7 @@ export function colorCurves(
       flat.map((_, i) => {
         const arc = arcs[i];
         if (colorBy === "component") {
-          return hsv((comp * 0.618033988749895) % 1, 0.72, 1);
+          return hsv((baseHue + comp * GOLDEN) % 1, baseSat, baseVal);
         }
         if (colorBy === "arc") {
           return hsv((arc / total + comp * 0.11) % 1, 0.8, 1);

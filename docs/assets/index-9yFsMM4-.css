@@ -435,6 +435,7 @@ input {
   appearance: none;
   width: 1.1em;
   height: 1.1em;
+  min-width: 0;
   background: #96969626;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 2px;

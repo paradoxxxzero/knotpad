@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Boolean from "./Boolean.jsx";
 import BraidInput from "./BraidInput.jsx";
 import DiagramPanel from "./DiagramPanel.jsx";
 import NumberControl from "./Number.jsx";
@@ -237,7 +238,7 @@ export default function UI({
                   />
                   <Select
                     label="Color by"
-                    value={options.colorBy ?? "none"}
+                    value={options.colorBy ?? "component"}
                     options={COLOR_BY_OPTIONS}
                     onChange={(v) => setOption("colorBy", v)}
                   />
@@ -319,25 +320,21 @@ export default function UI({
                   max={1}
                   onChange={(v) => setOption("roughness", v)}
                 />
-                <label className="number">
-                  <span className="number-label">Wireframe</span>
-                  <input
-                    type="checkbox"
-                    checked={options.wireframe}
-                    onChange={(e) => setOption("wireframe", e.target.checked)}
-                  />
-                </label>
+                <Boolean
+                  label="Wireframe"
+                  name="wireframe"
+                  value={options.wireframe}
+                  onChange={setOption}
+                />
               </div>
               <div className="control-cluster">
                 <span className="cluster-label">BLOOM</span>
-                <label className="number">
-                  <span className="number-label">Bloom</span>
-                  <input
-                    type="checkbox"
-                    checked={!!options.bloom}
-                    onChange={(e) => setOption("bloom", e.target.checked)}
-                  />
-                </label>
+                <Boolean
+                  label="Bloom"
+                  name="bloom"
+                  value={options.bloom}
+                  onChange={setOption}
+                />
                 <NumberControl
                   label="Strength"
                   value={options.glowStrength ?? 1}

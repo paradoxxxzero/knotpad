@@ -19,7 +19,7 @@ const DEFAULT_OPTIONS = {
   height: 0.8,
   radius: 0.09,
   color: [0.35, 0.72, 1.0],
-  colorBy: "none",
+  colorBy: "component",
   ambiance: "neon",
   shading: "ads",
   projection: "perspective",
