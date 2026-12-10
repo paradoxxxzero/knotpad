@@ -17,7 +17,7 @@ void main() {
   vColor = aColor;
   gl_Position = uProjection * uView * world;
 }
-`
+`;
 
 export const fragmentSource = `#version 300 es
 precision highp float;
@@ -124,7 +124,7 @@ void main() {
   vec3 color = base * diffuse + vec3(spec + specPBR) + base * rim * 0.5 + uEmissive;
   fragColor = vec4(color, uAlpha);
 }
-`
+`;
 
 // Bloom extraction shader
 export const bloomExtractSource = `#version 300 es
@@ -138,7 +138,7 @@ void main() {
   float brightness = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   fragColor = brightness > uThreshold ? color : vec4(0.0);
 }
-`
+`;
 
 // Blur shader
 export const blurSource = `#version 300 es
@@ -161,7 +161,7 @@ void main() {
   }
   fragColor = color / total;
 }
-`
+`;
 
 // Composite shader
 export const compositeSource = `#version 300 es
@@ -179,4 +179,4 @@ void main() {
   color = vec3(1.0) - exp(-color * uExposure);
   fragColor = vec4(color, scene.a);
 }
-`
+`;

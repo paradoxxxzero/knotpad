@@ -104,10 +104,7 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
                 <Stat label="Writhe" value={stats.writhe} />
                 <Stat label="Determinant" value={stats.determinant} />
                 <Stat label="Seifert circles" value={stats.seifertCircles} />
-                <Stat
-                  label="Genus (Seifert surface)"
-                  value={stats.genus}
-                />
+                <Stat label="Genus (Seifert surface)" value={stats.genus} />
               </div>
               {linkCount ? (
                 <div className="props-linking">

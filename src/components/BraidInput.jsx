@@ -1,14 +1,23 @@
-export default function BraidInput({ text, parse, knot, source, wordStale, onChange }) {
+export default function BraidInput({
+  text,
+  parse,
+  knot,
+  source,
+  wordStale,
+  onChange,
+}) {
   const status =
-    parse.state === 'invalid'
+    parse.state === "invalid"
       ? parse.error
-      : parse.state === 'incomplete'
+      : parse.state === "incomplete"
         ? parse.hint
-        : `${knot.strands} ${knot.strands === 1 ? 'strand' : 'strands'} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? 'crossing' : 'crossings'}`
+        : `${knot.strands} ${knot.strands === 1 ? "strand" : "strands"} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? "crossing" : "crossings"}`;
 
   return (
-    <div className={`formula ${parse.state === 'invalid' ? 'invalid' : ''}`}>
-      <label className="braid-label" htmlFor="braid-input">β =</label>
+    <div className={`formula ${parse.state === "invalid" ? "invalid" : ""}`}>
+      <label className="braid-label" htmlFor="braid-input">
+        β =
+      </label>
       <div className="braid-main">
         <div className="braid-field">
           <input
@@ -19,11 +28,11 @@ export default function BraidInput({ text, parse, knot, source, wordStale, onCha
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"
-            aria-invalid={parse.state === 'invalid'}
+            aria-invalid={parse.state === "invalid"}
           />
         </div>
         <div className={`braid-status ${parse.state}`}>{status}</div>
-        {source === 'draw' ? (
+        {source === "draw" ? (
           <span className="source-tag">custom diagram</span>
         ) : wordStale ? (
           <span
@@ -35,5 +44,5 @@ export default function BraidInput({ text, parse, knot, source, wordStale, onCha
         ) : null}
       </div>
     </div>
-  )
+  );
 }

@@ -1,30 +1,37 @@
-import { arcLengths, resampleClosed } from './geometry.js'
+import { arcLengths, resampleClosed } from "./geometry.js";
 
 // Same Gaussian width as the lift field in core/lift.js, so colors trace
 // exactly the same neighborhood around a crossing as the 3D lift does.
-const WIDTH = 0.46
+const WIDTH = 0.46;
 
 const hsv = (h, s, v) => {
-  const seg = Math.floor(h * 6)
-  const f = h * 6 - seg
-  const p = v * (1 - s)
-  const q = v * (1 - f * s)
-  const t = v * (1 - (1 - f) * s)
-  return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][seg % 6]
-}
+  const seg = Math.floor(h * 6);
+  const f = h * 6 - seg;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  return [
+    [v, t, p],
+    [q, v, p],
+    [p, v, t],
+    [p, q, v],
+    [t, p, v],
+    [v, p, q],
+  ][seg % 6];
+};
 
 const mix = (a, b, t) => [
   a[0] + (b[0] - a[0]) * t,
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
-]
+];
 
 export const COLOR_BY_OPTIONS = [
-  { value: 'none', label: 'Off' },
-  { value: 'crossing', label: 'Crossing sign' },
-  { value: 'component', label: 'Component' },
-  { value: 'arc', label: 'Arc position' },
-]
+  { value: "none", label: "Off" },
+  { value: "crossing", label: "Crossing sign" },
+  { value: "component", label: "Component" },
+  { value: "arc", label: "Arc position" },
+];
 
 /**
  * Per-point RGB colors for each closed curve, derived from knot structure.
@@ -43,47 +50,53 @@ export const COLOR_BY_OPTIONS = [
  * @param {{colorBy?: string, color?: number[], sampleStep?: number}} options
  * @returns {number[][][]|null} per-curve arrays of [r,g,b] per point, or null
  */
-export function colorCurves(diagram, { colorBy = 'none', color = [0.35, 0.72, 1.0], sampleStep = 0.1 } = {}) {
-  if (colorBy === 'none') return null
-  const result = []
+export function colorCurves(
+  diagram,
+  { colorBy = "none", color = [0.35, 0.72, 1.0], sampleStep = 0.1 } = {},
+) {
+  if (colorBy === "none") return null;
+  const result = [];
 
   for (let comp = 0; comp < diagram.components.length; comp++) {
-    const raw = diagram.components[comp].points
-    if (raw.length < 3) continue
-    const base = diagram.components[comp].display ?? raw
-    const flat = resampleClosed(base, sampleStep)
-    const arcs = arcLengths(flat, true)
-    const total = arcs.at(-1) || 1
+    const raw = diagram.components[comp].points;
+    if (raw.length < 3) continue;
+    const base = diagram.components[comp].display ?? raw;
+    const flat = resampleClosed(base, sampleStep);
+    const arcs = arcLengths(flat, true);
+    const total = arcs.at(-1) || 1;
     const relevant = diagram.crossings.filter(
-      (c) => c.over.comp === comp || c.under.comp === comp
-    )
+      (c) => c.over.comp === comp || c.under.comp === comp,
+    );
 
     result.push(
       flat.map((_, i) => {
-        const arc = arcs[i]
-        if (colorBy === 'component') {
-          return hsv((comp * 0.618033988749895) % 1, 0.72, 1)
+        const arc = arcs[i];
+        if (colorBy === "component") {
+          return hsv((comp * 0.618033988749895) % 1, 0.72, 1);
         }
-        if (colorBy === 'arc') {
-          return hsv((arc / total + comp * 0.11) % 1, 0.8, 1)
+        if (colorBy === "arc") {
+          return hsv((arc / total + comp * 0.11) % 1, 0.8, 1);
         }
         // 'crossing': signed influence, over = +1, under = -1 (as in lift.js).
-        let influence = 0
+        let influence = 0;
         for (const crossing of relevant) {
-          for (const [role, sign] of [['over', 1], ['under', -1]]) {
-            const endpoint = crossing[role]
-            if (endpoint.comp !== comp) continue
-            const rawDist = Math.abs(arc - endpoint.arc)
-            const d = Math.min(rawDist, total - rawDist)
-            influence += sign * Math.exp(-0.5 * (d / WIDTH) ** 2)
+          for (const [role, sign] of [
+            ["over", 1],
+            ["under", -1],
+          ]) {
+            const endpoint = crossing[role];
+            if (endpoint.comp !== comp) continue;
+            const rawDist = Math.abs(arc - endpoint.arc);
+            const d = Math.min(rawDist, total - rawDist);
+            influence += sign * Math.exp(-0.5 * (d / WIDTH) ** 2);
           }
         }
-        const t = Math.max(-1, Math.min(1, influence))
+        const t = Math.max(-1, Math.min(1, influence));
         return t >= 0
           ? mix(color, [1.0, 0.42, 0.22], t)
-          : mix(color, [0.25, 0.62, 1.0], -t)
-      })
-    )
+          : mix(color, [0.25, 0.62, 1.0], -t);
+      }),
+    );
   }
-  return result
+  return result;
 }
