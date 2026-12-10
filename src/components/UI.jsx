@@ -66,6 +66,9 @@ export default function UI({
   const visible = density !== "empty";
   const diagramVisible = showDiagram && visible;
   const [showProps, setShowProps] = useState(false);
+  // Braided closures can fuse strands into fewer loops; say so when the
+  // component count differs from the strand count.
+  const knotComponents = knot.components?.length ?? 1;
 
   const cycleDensity = () =>
     setOption(
@@ -392,8 +395,15 @@ export default function UI({
           {visible ? (
             <div className="status">
               {knot.name} · {knot.strands}{" "}
-              {knot.strands === 1 ? "strand" : "strands"} ·{" "}
-              {knot.crossingsCount}{" "}
+              {knot.strands === 1 ? "strand" : "strands"}
+              {knotComponents !== knot.strands ? (
+                <>
+                  {" · "}
+                  {knotComponents}{" "}
+                  {knotComponents === 1 ? "component" : "components"}
+                </>
+              ) : null}{" "}
+              · {knot.crossingsCount}{" "}
               {knot.crossingsCount === 1 ? "crossing" : "crossings"}
               <span className="status-hint">
                 drag to rotate · scroll to zoom · click crossings to flip

@@ -158,6 +158,18 @@ export const presets = [
       'σ₁σ₁⁻¹σ₁σ₁ = σ₁² in the braid group.',
     ],
   },
+  {
+    name: 'Hidden unknot',
+    notation: '0₁',
+    braid: '1 1 2 -1 -2 2',
+    group: 'Equivalences',
+    note: 'A six-crossing braid that is secretly the unknot.',
+    details: [
+      'Same knot as 0₁',
+      'σ₂⁻¹σ₂ cancels, and cyclically rotating the closure leaves σ₁σ₂ — a two-crossing diagram of the unknot.',
+      'That diagram has 3 Seifert circles and 2 crossings: its Seifert surface has Euler characteristic 1, a disk — so the knot bounds one.',
+    ],
+  },
 
   {
     name: 'Six-crossing weave',
@@ -166,17 +178,6 @@ export const presets = [
     group: 'Three-strand knots',
     note: 'A six-crossing knot from a three-strand braid.',
     details: ['1 component · alternating · det 13'],
-  },
-  {
-    name: 'Mixed six',
-    notation: '',
-    braid: '1 1 2 -1 -2 2',
-    group: 'Three-strand knots',
-    note: 'A different three-strand closure with mixed signs.',
-    details: [
-      '1 component · non-alternating · writhe +2',
-      'The live determinant is suppressed for non-alternating diagrams.',
-    ],
   },
   {
     name: 'Twisted six',
