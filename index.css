@@ -322,6 +322,9 @@ button {
     font-size: 0.8em;
     color: #4fb0ff;
 }
+.source-tag.stale {
+    color: #ffb454;
+}
 
 /* Parameter clusters ----------------------------------------------------- */
 

@@ -105,21 +105,36 @@ export default function App() {
   }, [options.liftAnim])
   // Detail = radial segments of the tube; the longitudinal sampling follows
   // so both directions gain resolution together (24 reproduces the old 0.1).
+  // Colors must resample at the very same step to stay ring-aligned.
   const detail = options.detail ?? 24
+  const sampleStep = 2.4 / detail
   const curves = useMemo(
     () => diagramToCurves(knot, {
       height: options.height,
       time: animTime,
       waveScale: options.liftSpeed ?? 1,
       animChaos: options.liftChaos ?? 0,
-      sampleStep: 2.4 / detail,
+      sampleStep,
     }),
-    [knot, options.height, animTime, options.liftSpeed, options.liftChaos, detail]
+    [knot, options.height, animTime, options.liftSpeed, options.liftChaos, sampleStep]
   )
   const mesh = useMemo(() => {
-    const curveColors = colorCurves(knot, { colorBy: options.colorBy, color: options.color })
+    const curveColors = colorCurves(knot, { colorBy: options.colorBy, color: options.color, sampleStep })
     return buildTube(curves, options.radius, detail, curveColors)
-  }, [curves, knot, options.radius, options.colorBy, options.color, detail])
+  }, [curves, knot, options.radius, options.colorBy, options.color, detail, sampleStep])
+
+  // A flipped crossing cannot be written as a braid word: compare the live
+  // diagram against the word's canonical closure to flag the stale input.
+  const wordStale = useMemo(() => {
+    if (source === 'draw' || parse.state !== 'ok') return false
+    const canonical = braidToDiagram(parse.tokens)
+    const live = knot.crossings
+    if (live.length !== canonical.crossings.length) return true
+    return live.some((c, i) =>
+      c.over.pointIndex !== canonical.crossings[i].over.pointIndex ||
+      c.under.pointIndex !== canonical.crossings[i].under.pointIndex
+    )
+  }, [knot, source, parse])
 
   const setOption = useCallback((key, value) => {
     setOptions((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
@@ -194,6 +209,7 @@ export default function App() {
         parse={parse}
         knot={knot}
         source={source}
+        wordStale={wordStale}
         options={options}
         setOption={setOption}
         onBraidChange={onBraidChange}

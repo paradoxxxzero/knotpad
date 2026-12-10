@@ -41,6 +41,7 @@ export default function UI({
   parse,
   knot,
   source,
+  wordStale,
   options,
   setOption,
   onBraidChange,
@@ -188,6 +189,7 @@ export default function UI({
               parse={parse}
               knot={knot}
               source={source}
+              wordStale={wordStale}
               onChange={onBraidChange}
             />
           ) : null}

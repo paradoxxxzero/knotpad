@@ -1,4 +1,4 @@
-export default function BraidInput({ text, parse, knot, source, onChange }) {
+export default function BraidInput({ text, parse, knot, source, wordStale, onChange }) {
   const status =
     parse.state === 'invalid'
       ? parse.error
@@ -23,7 +23,16 @@ export default function BraidInput({ text, parse, knot, source, onChange }) {
           />
         </div>
         <div className={`braid-status ${parse.state}`}>{status}</div>
-        {source === 'draw' ? <span className="source-tag">custom diagram</span> : null}
+        {source === 'draw' ? (
+          <span className="source-tag">custom diagram</span>
+        ) : wordStale ? (
+          <span
+            className="source-tag stale"
+            title="A flipped crossing cannot be written as a braid word — the diagram no longer matches β. Retype the word to restore it."
+          >
+            crossings flipped
+          </span>
+        ) : null}
       </div>
     </div>
   )

@@ -29,9 +29,10 @@ export const COLOR_BY_OPTIONS = [
 /**
  * Per-point RGB colors for each closed curve, derived from knot structure.
  *
- * Mirrors diagramToCurves' parameterization exactly: components with fewer
- * than 3 raw points are skipped by both, so the returned array aligns index
- * for index with diagramToCurves' output.
+ * Mirrors diagramToCurves' parameterization exactly: the same base curve
+ * (display ?? points) resampled at the same step, and components with fewer
+ * than 3 raw points are skipped by both — so the returned array aligns index
+ * for index with the tube's rings. Pass the same sampleStep the curves use.
  *
  * - 'crossing': signed lift influence — warm where the strand passes over,
  *   cool where it passes under (Gaussian falloff along the curve).
@@ -39,17 +40,18 @@ export const COLOR_BY_OPTIONS = [
  * - 'arc': rainbow along the curve's arc length.
  *
  * @param {object} diagram knot diagram (components + crossings)
- * @param {{colorBy?: string, color?: number[]}} options
+ * @param {{colorBy?: string, color?: number[], sampleStep?: number}} options
  * @returns {number[][][]|null} per-curve arrays of [r,g,b] per point, or null
  */
-export function colorCurves(diagram, { colorBy = 'none', color = [0.35, 0.72, 1.0] } = {}) {
+export function colorCurves(diagram, { colorBy = 'none', color = [0.35, 0.72, 1.0], sampleStep = 0.1 } = {}) {
   if (colorBy === 'none') return null
   const result = []
 
   for (let comp = 0; comp < diagram.components.length; comp++) {
     const raw = diagram.components[comp].points
     if (raw.length < 3) continue
-    const flat = resampleClosed(raw, 0.1)
+    const base = diagram.components[comp].display ?? raw
+    const flat = resampleClosed(base, sampleStep)
     const arcs = arcLengths(flat, true)
     const total = arcs.at(-1) || 1
     const relevant = diagram.crossings.filter(
