@@ -21,16 +21,19 @@ const rotateAround = (v, axis, angle) => {
 }
 
 /** Build a tube mesh around each closed 3D polyline using parallel transport. */
-export function buildTube(curves, radius = 0.085, radialSegments = 14) {
+export function buildTube(curves, radius = 0.085, radialSegments = 14, curveColors = null) {
   const positions = []
   const normals = []
+  const vertexColors = []
   const indices = []
   const wireIndices = []
   let vertexBase = 0
 
-  for (const curve of curves) {
+  for (let ci = 0; ci < curves.length; ci++) {
+    const curve = curves[ci]
     const n = curve.length
     if (n < 3) continue
+    const colors = curveColors?.[ci] ?? null
     const tangents = curve.map((_, i) =>
       norm3([
         curve[(i + 1) % n][0] - curve[(i - 1 + n) % n][0],
@@ -85,6 +88,7 @@ export function buildTube(curves, radius = 0.085, radialSegments = 14) {
     for (let i = 0; i < n; i++) {
       const center = curve[i]
       const [N, B] = frames[i]
+      const c = colors?.[i]
       for (let j = 0; j < radialSegments; j++) {
         const theta = (j / radialSegments) * Math.PI * 2
         const nx = N[0] * Math.cos(theta) + B[0] * Math.sin(theta)
@@ -92,6 +96,7 @@ export function buildTube(curves, radius = 0.085, radialSegments = 14) {
         const nz = N[2] * Math.cos(theta) + B[2] * Math.sin(theta)
         positions.push(center[0] + nx * radius, center[1] + ny * radius, center[2] + nz * radius)
         normals.push(nx, ny, nz)
+        if (curveColors) vertexColors.push(c ? c[0] : 1, c ? c[1] : 1, c ? c[2] : 1)
       }
     }
 
@@ -115,5 +120,6 @@ export function buildTube(curves, radius = 0.085, radialSegments = 14) {
     normals: new Float32Array(normals),
     indices: new Uint32Array(indices),
     wireIndices: new Uint32Array(wireIndices),
+    colors: curveColors ? new Float32Array(vertexColors) : null,
   }
 }

@@ -30,6 +30,9 @@ export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false })
   if (!gl) throw new Error('WebGL2 is not available in this browser')
 
+  // Float color buffers are an optional extension in WebGL2; fall back to RGBA8.
+  const floatColorOk = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
+
   const vs = compile(gl, gl.VERTEX_SHADER, vertexSource)
   const fs = compile(gl, gl.FRAGMENT_SHADER, fragmentSource)
   const program = createProgram(gl, vs, fs)
@@ -50,6 +53,7 @@ export function createRenderer(canvas) {
   gl.bindVertexArray(vao)
   const positionBuffer = gl.createBuffer()
   const normalBuffer = gl.createBuffer()
+  const colorBuffer = gl.createBuffer()
   const indexBuffer = gl.createBuffer()
   const wireBuffer = gl.createBuffer()
   const aPosition = gl.getAttribLocation(program, 'aPosition')
@@ -60,6 +64,10 @@ export function createRenderer(canvas) {
   gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer)
   gl.enableVertexAttribArray(aNormal)
   gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0)
+  const aColor = gl.getAttribLocation(program, 'aColor')
+  gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer)
+  gl.enableVertexAttribArray(aColor)
+  gl.vertexAttribPointer(aColor, 3, gl.FLOAT, false, 0, 0)
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer)
   gl.bindVertexArray(null)
 
@@ -98,10 +106,12 @@ export function createRenderer(canvas) {
     metalness: gl.getUniformLocation(program, 'uMetalness'),
     roughness: gl.getUniformLocation(program, 'uRoughness'),
     emissive: gl.getUniformLocation(program, 'uEmissive'),
+    useVertexColor: gl.getUniformLocation(program, 'uUseVertexColor'),
   }
 
   let indexCount = 0
   let wireCount = 0
+  let useVertexColor = false
   let options = {
     color: [0.35, 0.72, 1],
     background: [0.008, 0.012, 0.025],
@@ -126,35 +136,37 @@ export function createRenderer(canvas) {
   gl.enable(gl.DEPTH_TEST)
   gl.clearColor(...options.background, 1)
 
+  const attachColor = (fb, tex) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      console.warn('knotpad: incomplete framebuffer', fb)
+    }
+  }
+
   const resize = (w, h) => {
     const dpr = Math.min(window.devicePixelRatio || 1, options.supersampling)
     const width = Math.max(1, Math.round(w * dpr))
     const height = Math.max(1, Math.round(h * dpr))
-    
-    gl.bindTexture(gl.TEXTURE_2D, sceneTex)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.FLOAT, null)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFB)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0)
+    // RGBA16F attachments need EXT_color_buffer_float (or _half_float); fall back to RGBA8.
+    const internal = floatColorOk ? gl.RGBA16F : gl.RGBA8
+    const type = floatColorOk ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE
+
+    for (const tex of [sceneTex, bloomTex, blurTex]) {
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, gl.RGBA, type, null)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    }
+
+    attachColor(sceneFB, sceneTex)
     gl.bindRenderbuffer(gl.RENDERBUFFER, sceneDepth)
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sceneDepth)
-    
-    gl.bindTexture(gl.TEXTURE_2D, bloomTex)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.FLOAT, null)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFB)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTex, 0)
-    
-    gl.bindTexture(gl.TEXTURE_2D, blurTex)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.FLOAT, null)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, blurFB)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, blurTex, 0)
-    
+
+    attachColor(bloomFB, bloomTex)
+    attachColor(blurFB, blurTex)
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
 
@@ -173,6 +185,7 @@ export function createRenderer(canvas) {
     gl.uniform1i(loc.shading, shading)
     gl.uniform1f(loc.alpha, alpha)
     gl.uniform1f(loc.expand, expand)
+    gl.uniform1i(loc.useVertexColor, useVertexColor ? 1 : 0)
   }
 
   return {
@@ -183,6 +196,15 @@ export function createRenderer(canvas) {
       gl.bufferData(gl.ARRAY_BUFFER, mesh.positions, gl.STATIC_DRAW)
       gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer)
       gl.bufferData(gl.ARRAY_BUFFER, mesh.normals, gl.STATIC_DRAW)
+      useVertexColor = !!mesh.colors
+      gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer)
+      if (mesh.colors) {
+        gl.bufferData(gl.ARRAY_BUFFER, mesh.colors, gl.STATIC_DRAW)
+      } else {
+        // Zero-filled storage of the right size; vColor is ignored unless
+        // uUseVertexColor is on.
+        gl.bufferData(gl.ARRAY_BUFFER, (mesh.positions.length / 3) * 12, gl.STATIC_DRAW)
+      }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer)
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW)
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuffer)
@@ -206,8 +228,10 @@ export function createRenderer(canvas) {
       }
       gl.viewport(0, 0, canvas.width, canvas.height)
 
-      // Render scene to offscreen
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFB)
+      const useBloom = options.bloom && options.glow
+      // Render scene offscreen when bloom needs it, otherwise straight to the screen
+      // (the default framebuffer is multisampled, so blitting into it is illegal).
+      gl.bindFramebuffer(gl.FRAMEBUFFER, useBloom ? sceneFB : null)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.useProgram(program)
@@ -224,9 +248,8 @@ export function createRenderer(canvas) {
         gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_INT, 0)
       }
       gl.bindVertexArray(null)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
 
-      if (options.bloom && options.glow) {
+      if (useBloom) {
         // Extract bright areas
         gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFB)
         gl.viewport(0, 0, canvas.width, canvas.height)
@@ -272,16 +295,12 @@ export function createRenderer(canvas) {
         gl.uniform1f(gl.getUniformLocation(compProg, 'uExposure'), options.exposure)
         gl.drawArrays(gl.TRIANGLES, 0, 6)
         gl.bindVertexArray(null)
-      } else {
-        // Just blit scene to screen
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-        gl.viewport(0, 0, canvas.width, canvas.height)
-        gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR)
       }
     },
     dispose() {
       gl.deleteBuffer(positionBuffer)
       gl.deleteBuffer(normalBuffer)
+      gl.deleteBuffer(colorBuffer)
       gl.deleteBuffer(indexBuffer)
       gl.deleteBuffer(wireBuffer)
       gl.deleteVertexArray(vao)

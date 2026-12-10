@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import KnotCanvas from './components/KnotCanvas.jsx'
 import UI from './components/UI.jsx'
 import { braidToDiagram } from './core/braid.js'
+import { colorCurves } from './core/knotColor.js'
 import { diagramToCurves } from './core/lift.js'
 import { parseBraid } from './core/notation.js'
 import { ambiances } from './gl/ambiances.js'
@@ -18,6 +19,7 @@ const DEFAULT_OPTIONS = {
   height: 0.8,
   radius: 0.085,
   color: [0.35, 0.72, 1.0],
+  colorBy: 'none',
   ambiance: 'neon',
   shading: 'ads',
   projection: 'perspective',
@@ -85,7 +87,10 @@ export default function App() {
     }),
     [knot, options.height, animTime, options.liftSpeed, options.liftChaos]
   )
-  const mesh = useMemo(() => buildTube(curves, options.radius), [curves, options.radius])
+  const mesh = useMemo(() => {
+    const curveColors = colorCurves(knot, { colorBy: options.colorBy, color: options.color })
+    return buildTube(curves, options.radius, 14, curveColors)
+  }, [curves, knot, options.radius, options.colorBy, options.color])
 
   const setOption = useCallback((key, value) => {
     setOptions((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))

@@ -5,6 +5,7 @@ import NumberControl from './Number.jsx'
 import Presets from './Presets.jsx'
 import Select from './Select.jsx'
 import { presets } from '../core/library.js'
+import { COLOR_BY_OPTIONS } from '../core/knotColor.js'
 import { ambiances, ambianceNames } from '../gl/ambiances.js'
 import {
   diagramIcon,
@@ -161,6 +162,12 @@ export default function UI({
                     value={options.shading}
                     options={SHADING_MODES}
                     onChange={(v) => setOption('shading', v)}
+                  />
+                  <Select
+                    label="Color by"
+                    value={options.colorBy ?? 'none'}
+                    options={COLOR_BY_OPTIONS}
+                    onChange={(v) => setOption('colorBy', v)}
                   />
                   <Select
                     label="Projection"
