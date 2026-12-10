@@ -4,6 +4,7 @@ import UI from './components/UI.jsx'
 import { braidToDiagram } from './core/braid.js'
 import { diagramToCurves } from './core/lift.js'
 import { parseBraid } from './core/notation.js'
+import { ambiances } from './gl/ambiances.js'
 import { buildTube } from './gl/tube.js'
 
 const DEFAULT_BRAID = '1 1 1'
@@ -17,6 +18,19 @@ const DEFAULT_OPTIONS = {
   height: 0.8,
   radius: 0.085,
   color: [0.35, 0.72, 1.0],
+  ambiance: 'neon',
+  shading: 'ads',
+  projection: 'perspective',
+  fov: 48,
+  glow: true,
+  wireframe: false,
+  ambient: 0.22,
+  specular: 0.55,
+  shininess: 40,
+  supersampling: 1,
+  liftAnim: 0,
+  liftSpeed: 0.5,
+  liftChaos: 0.1,
   showPresets: false,
 }
 
@@ -52,7 +66,25 @@ export default function App() {
   const cameraRef = useRef(null)
 
   const parse = useMemo(() => parseBraid(braidText), [braidText])
-  const curves = useMemo(() => diagramToCurves(knot, { height: options.height }), [knot, options.height])
+  const [animTime, setAnimTime] = useState(0)
+  useEffect(() => {
+    if (!options.liftAnim) return
+    let start = performance.now()
+    const tick = () => {
+      setAnimTime((performance.now() - start) * 0.001)
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, [options.liftAnim])
+  const curves = useMemo(
+    () => diagramToCurves(knot, {
+      height: options.height,
+      time: animTime,
+      animSpeed: options.liftSpeed,
+      animChaos: options.liftChaos,
+    }),
+    [knot, options.height, animTime, options.liftSpeed, options.liftChaos]
+  )
   const mesh = useMemo(() => buildTube(curves, options.radius), [curves, options.radius])
 
   const setOption = useCallback((key, value) => {
@@ -117,7 +149,7 @@ export default function App() {
 
   return (
     <>
-      <KnotCanvas mesh={mesh} spin={options.spin} color={options.color} cameraRef={cameraRef} />
+      <KnotCanvas mesh={mesh} spin={options.spin} options={options} cameraRef={cameraRef} />
       <UI
         braidText={braidText}
         parse={parse}
@@ -129,6 +161,11 @@ export default function App() {
         onPreset={onPreset}
         onDraw={onDraw}
         onFlip={onFlip}
+        onAmbiance={(name) => {
+          const preset = ambiances[name]
+          if (!preset) return
+          setOptions((prev) => ({ ...prev, ...preset, ambiance: name, supersampling: prev.supersampling }))
+        }}
         cameraRef={cameraRef}
       />
     </>

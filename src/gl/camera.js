@@ -1,7 +1,7 @@
 import { mat4 } from 'gl-matrix'
 
 export function createCamera() {
-  return { yaw: 1.0, pitch: 0.25, distance: 7.5, target: [0, 0, 0] }
+  return { yaw: 1.0, pitch: 0.25, distance: 7.5, fov: 48, projection: 'perspective', target: [0, 0, 0] }
 }
 
 export function cameraMatrices(camera, aspect) {
@@ -12,7 +12,15 @@ export function cameraMatrices(camera, aspect) {
     camera.target[2] + camera.distance * cp * Math.cos(camera.yaw),
   ]
   const view = mat4.lookAt(mat4.create(), eye, camera.target, [0, 1, 0])
-  const projection = mat4.perspective(mat4.create(), (48 * Math.PI) / 180, aspect, 0.1, 100)
+  let projection
+  if (camera.projection === 'orthographic') {
+    const half = camera.distance * Math.tan((camera.fov * Math.PI) / 360)
+    projection = mat4.ortho(
+      mat4.create(), -half * aspect, half * aspect, -half, half, -20, 100
+    )
+  } else {
+    projection = mat4.perspective(mat4.create(), (camera.fov * Math.PI) / 180, aspect, 0.1, 100)
+  }
   return { eye, view, projection }
 }
 

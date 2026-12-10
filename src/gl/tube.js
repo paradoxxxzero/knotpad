@@ -25,6 +25,7 @@ export function buildTube(curves, radius = 0.085, radialSegments = 14) {
   const positions = []
   const normals = []
   const indices = []
+  const wireIndices = []
   let vertexBase = 0
 
   for (const curve of curves) {
@@ -103,6 +104,7 @@ export function buildTube(curves, radius = 0.085, radialSegments = 14) {
         const c = vertexBase + next * radialSegments + j
         const d = vertexBase + next * radialSegments + j2
         indices.push(a, c, b, b, c, d)
+        if (j % 3 !== 0) wireIndices.push(a, b, b, c)
       }
     }
     vertexBase += n * radialSegments
@@ -112,5 +114,6 @@ export function buildTube(curves, radius = 0.085, radialSegments = 14) {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     indices: new Uint32Array(indices),
+    wireIndices: new Uint32Array(wireIndices),
   }
 }

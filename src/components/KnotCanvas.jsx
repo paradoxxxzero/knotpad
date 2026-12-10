@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { ambiances } from '../gl/ambiances.js'
 import { attachOrbitControls, cameraMatrices, createCamera } from '../gl/camera.js'
 import { createRenderer } from '../gl/renderer.js'
 
-export default function KnotCanvas({ mesh, spin, color, cameraRef }) {
+export default function KnotCanvas({ mesh, spin, cameraRef, options }) {
   const canvasRef = useRef(null)
   const rendererRef = useRef(null)
   const camera = useRef(createCamera())
   const spinRef = useRef(spin)
+  const optionsRef = useRef(options)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -14,12 +16,20 @@ export default function KnotCanvas({ mesh, spin, color, cameraRef }) {
   }, [spin])
 
   useEffect(() => {
+    optionsRef.current = options
+    rendererRef.current?.setOptions(options)
+    camera.current.fov = options.fov
+    camera.current.projection = options.projection
+  }, [options])
+
+  useEffect(() => {
     try {
       const renderer = createRenderer(canvasRef.current)
       rendererRef.current = renderer
       cameraRef.current = camera.current
       renderer.setMesh(mesh)
-      renderer.setColor(color)
+      const preset = ambiances[options.ambiance] ?? ambiances.neon
+      renderer.setOptions({ ...preset, ...options, supersampling: options.supersampling })
       const detach = attachOrbitControls(canvasRef.current, camera.current, () => {})
       let frame
       const loop = () => {
@@ -45,10 +55,6 @@ export default function KnotCanvas({ mesh, spin, color, cameraRef }) {
   useEffect(() => {
     rendererRef.current?.setMesh(mesh)
   }, [mesh])
-
-  useEffect(() => {
-    rendererRef.current?.setColor(color)
-  }, [color])
 
   if (error) return <aside className="global-error">{error}</aside>
   return <canvas ref={canvasRef} className="webgl-canvas" />

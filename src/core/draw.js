@@ -15,10 +15,32 @@ export function tangentAt(points, arcs, arc) {
   return { point, dir: [dir[0] / len, dir[1] / len] }
 }
 
+/** Resample a polyline to roughly uniform spacing for better intersection detection. */
+function resampleForIntersection(points, spacing = 0.05) {
+  if (points.length < 3) return points
+  const arcs = arcLengths(points, true)
+  const total = arcs.at(-1)
+  const count = Math.max(points.length, Math.round(total / spacing))
+  const out = []
+  for (let k = 0; k < count; k++) {
+    const target = (k / count) * total
+    let seg = 0
+    while (seg < points.length - 1 && arcs[seg + 1] < target) seg++
+    const a = points[seg]
+    const b = points[(seg + 1) % points.length]
+    const span = arcs[seg + 1] - arcs[seg] || 1
+    const t = (target - arcs[seg]) / span
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+  }
+  return out
+}
+
 /** Build a diagram from a hand-drawn closed polyline. */
 export function diagramFromDrawing(points, previous = null) {
-  const arcs = arcLengths(points, true)
-  const hits = findSelfIntersections(points, true)
+  // Resample for better intersection detection
+  const densePoints = resampleForIntersection(points, 0.04)
+  const arcs = arcLengths(densePoints, true)
+  const hits = findSelfIntersections(densePoints, true)
   const oldCrossings = previous?.crossings ?? []
   const oldTangents = oldCrossings.map((c) => {
     const comp = previous.components[c.over.comp]
@@ -29,8 +51,8 @@ export function diagramFromDrawing(points, previous = null) {
   const crossings = hits.map((hit, index) => {
     const arcAtI = arcs[hit.i] + hit.t * (arcs[hit.i + 1] - arcs[hit.i])
     const arcAtJ = arcs[hit.j] + hit.u * (arcs[hit.j + 1] - arcs[hit.j])
-    const dirI = sub2(points[(hit.i + 1) % points.length], points[hit.i])
-    const dirJ = sub2(points[(hit.j + 1) % points.length], points[hit.j])
+    const dirI = sub2(densePoints[(hit.i + 1) % densePoints.length], densePoints[hit.i])
+    const dirJ = sub2(densePoints[(hit.j + 1) % densePoints.length], densePoints[hit.j])
     const norm = (v) => {
       const l = Math.hypot(v[0], v[1]) || 1
       return [v[0] / l, v[1] / l]
@@ -63,8 +85,8 @@ export function diagramFromDrawing(points, previous = null) {
       x: hit.x,
       y: hit.y,
       sign: 1,
-      over: { comp: 0, arc: overArc },
-      under: { comp: 0, arc: underArc },
+      over: { comp: 0, arc: overArc, pointIndex: hit.i },
+      under: { comp: 0, arc: underArc, pointIndex: hit.j },
     }
   })
 

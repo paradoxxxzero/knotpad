@@ -1,15 +1,27 @@
 import { arcLengths, resampleClosed, smoothClosed } from './geometry.js'
 
+// Simple hash-based noise for time-varying lift
+function noise1d(x) {
+  x = (x * 12.9898) % 1
+  return Math.sin(x * 100000) * 43758.5453 % 1
+}
+
+function noise2d(x, y) {
+  const nx = noise1d(x)
+  const ny = noise1d(y + 0.5)
+  return (nx + ny) * 0.5
+}
+
 /**
  * Turn a planar diagram into 3D closed curves: over-strands rise, under-strands
  * dip, with a smooth Gaussian falloff along the curve. This is the visual
  * meaning of the crossing data.
  *
  * @param {object} diagram
- * @param {{height?: number}} options
+ * @param {{height?: number, time?: number, animSpeed?: number, animChaos?: number}} options
  * @returns {number[][][]} one array of [x,y,z] points per component
  */
-export function diagramToCurves(diagram, { height = 0.45 } = {}) {
+export function diagramToCurves(diagram, { height = 0.45, time = 0, animSpeed = 0, animChaos = 0 } = {}) {
   const width = 0.46
   const curves = []
 
@@ -36,6 +48,19 @@ export function diagramToCurves(diagram, { height = 0.45 } = {}) {
           z += sign * height * influence
         }
       }
+      
+      // Add animated non-uniform lift variation
+      if (animSpeed > 0) {
+        const t = time * animSpeed
+        const basePhase = arc / total * Math.PI * 2
+        const chaos1 = noise2d(basePhase * 3, t * 0.3) - 0.5
+        const chaos2 = noise2d(basePhase * 7, t * 0.7) - 0.5
+        const chaos3 = noise2d(basePhase * 13, t * 0.5) - 0.5
+        z += (chaos1 * 0.6 + chaos2 * 0.3 + chaos3 * 0.15) * animChaos * height
+        // Breathing mode
+        z += Math.sin(basePhase * 2 + t) * 0.15 * animChaos * height * Math.sin(t * 0.7)
+      }
+      
       return [x, y, z]
     })
 

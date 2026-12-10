@@ -3,7 +3,9 @@ import BraidInput from './BraidInput.jsx'
 import DiagramPanel from './DiagramPanel.jsx'
 import NumberControl from './Number.jsx'
 import Presets from './Presets.jsx'
+import Select from './Select.jsx'
 import { presets } from '../core/library.js'
+import { ambiances, ambianceNames } from '../gl/ambiances.js'
 import {
   diagramIcon,
   eyeIcon,
@@ -20,6 +22,8 @@ const COLORS = [
   [0.35, 0.95, 0.7],
   [1.0, 0.62, 0.35],
 ]
+const SHADING_MODES = ['ads', 'gouraud', 'unlit', 'normal', 'cel']
+const PROJECTIONS = ['perspective', 'orthographic']
 
 export default function UI({
   braidText,
@@ -32,6 +36,7 @@ export default function UI({
   onPreset,
   onDraw,
   onFlip,
+  onAmbiance,
   cameraRef,
 }) {
   const { density, readable, spin, showDiagram, expanded, mode, height, radius, color, showPresets } = options
@@ -47,6 +52,8 @@ export default function UI({
     cam.yaw = 1.0
     cam.pitch = 0.25
     cam.distance = 7.5
+    cam.fov = 48
+    cam.projection = 'perspective'
   }
 
   useEffect(() => {
@@ -120,35 +127,79 @@ export default function UI({
               ) : null}
             </div>
           </aside>
+        </div>
+
+        <div className="ui-row ui-row-middle">
+          <aside className="controls-full">
+            {detailed ? (
+              <>
+                <div className="control-cluster">
+                  <span className="cluster-label">VIEW</span>
+                  <div className="swatches">
+                    {COLORS.map((c, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className={`swatch ${color.join(',') === c.join(',') ? 'active' : ''}`}
+                        style={{ background: `rgb(${c.map((v) => Math.round(v * 255)).join(',')})` }}
+                        onClick={() => setOption('color', c)}
+                        title="Tube color"
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="control-cluster">
+                  <span className="cluster-label">RENDER</span>
+                  <Select
+                    label="Ambiance"
+                    value={options.ambiance}
+                    options={ambianceNames.map((n) => ({ value: n, label: ambiances[n]?.label || n }))}
+                    onChange={onAmbiance}
+                  />
+                  <Select
+                    label="Shading"
+                    value={options.shading}
+                    options={SHADING_MODES}
+                    onChange={(v) => setOption('shading', v)}
+                  />
+                  <Select
+                    label="Projection"
+                    value={options.projection}
+                    options={PROJECTIONS}
+                    onChange={(v) => setOption('projection', v)}
+                  />
+                  <NumberControl label="FOV" value={options.fov} step={1} min={10} max={120} onChange={(v) => setOption('fov', v)} />
+                  <NumberControl label="Supersampling" value={options.supersampling} step={0.5} min={1} max={3} onChange={(v) => setOption('supersampling', v)} />
+                </div>
+                <div className="control-cluster">
+                  <span className="cluster-label">LIGHT</span>
+                  <NumberControl label="Ambient" value={options.ambient} step={0.05} min={0} max={1} onChange={(v) => setOption('ambient', v)} />
+                  <NumberControl label="Specular" value={options.specular} step={0.05} min={0} max={1.5} onChange={(v) => setOption('specular', v)} />
+                  <NumberControl label="Shininess" value={options.shininess} step={1} min={1} max={128} onChange={(v) => setOption('shininess', v)} />
+                  <label className="number">
+                    <span className="number-label">Glow</span>
+                    <input type="checkbox" checked={options.glow} onChange={(e) => setOption('glow', e.target.checked)} />
+                  </label>
+                  <label className="number">
+                    <span className="number-label">Wireframe</span>
+                    <input type="checkbox" checked={options.wireframe} onChange={(e) => setOption('wireframe', e.target.checked)} />
+                  </label>
+                </div>
+                <div className="control-cluster">
+                  <span className="cluster-label">GEOMETRY</span>
+                  <NumberControl label="Lift" value={height} step={0.05} min={0} max={1.5} onChange={(v) => setOption('height', v)} />
+                  <NumberControl label="Tube" value={radius} step={0.01} min={0.02} max={0.3} onChange={(v) => setOption('radius', v)} />
+                  <NumberControl label="Lift Anim" value={options.liftAnim || 0} step={0.1} min={0} max={3} onChange={(v) => setOption('liftAnim', v)} />
+                  <NumberControl label="Lift Speed" value={options.liftSpeed || 0.5} step={0.05} min={0} max={2} onChange={(v) => setOption('liftSpeed', v)} />
+                  <NumberControl label="Lift Chaos" value={options.liftChaos || 0.1} step={0.05} min={0} max={1} onChange={(v) => setOption('liftChaos', v)} />
+                </div>
+              </>
+            ) : null}
+          </aside>
           {visible ? (
             <BraidInput text={braidText} parse={parse} knot={knot} source={source} onChange={onBraidChange} />
           ) : null}
         </div>
-
-        {detailed ? (
-          <div className="ui-row ui-row-middle">
-            <aside className="view">
-              <span className="cluster-label">VIEW</span>
-              <div className="swatches">
-                {COLORS.map((c, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={`swatch ${color.join(',') === c.join(',') ? 'active' : ''}`}
-                    style={{ background: `rgb(${c.map((v) => Math.round(v * 255)).join(',')})` }}
-                    onClick={() => setOption('color', c)}
-                    title="Tube color"
-                  />
-                ))}
-              </div>
-            </aside>
-            <aside className="params">
-              <span className="cluster-label">GEOMETRY</span>
-              <NumberControl label="Lift" value={height} step={0.05} min={0} max={1.5} onChange={(v) => setOption('height', v)} />
-              <NumberControl label="Tube" value={radius} step={0.01} min={0.02} max={0.3} onChange={(v) => setOption('radius', v)} />
-            </aside>
-          </div>
-        ) : null}
 
         <div className="ui-row ui-row-bottom">
           {visible ? (
