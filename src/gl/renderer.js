@@ -121,7 +121,6 @@ export function createRenderer(canvas) {
     metalness: 0,
     roughness: 0.85,
     emissive: [0, 0, 0],
-    glow: false,
     glowStrength: 1.0,
     glowThreshold: 0.8,
     glowBlur: 2.0,
@@ -228,7 +227,7 @@ export function createRenderer(canvas) {
       }
       gl.viewport(0, 0, canvas.width, canvas.height)
 
-      const useBloom = options.bloom && options.glow
+      const useBloom = options.bloom
       // Render scene offscreen when bloom needs it, otherwise straight to the screen
       // (the default framebuffer is multisampled, so blitting into it is illegal).
       gl.bindFramebuffer(gl.FRAMEBUFFER, useBloom ? sceneFB : null)

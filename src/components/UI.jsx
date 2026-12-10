@@ -308,14 +308,6 @@ export default function UI({
                   onChange={(v) => setOption("roughness", v)}
                 />
                 <label className="number">
-                  <span className="number-label">Glow</span>
-                  <input
-                    type="checkbox"
-                    checked={options.glow}
-                    onChange={(e) => setOption("glow", e.target.checked)}
-                  />
-                </label>
-                <label className="number">
                   <span className="number-label">Wireframe</span>
                   <input
                     type="checkbox"

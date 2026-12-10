@@ -24,7 +24,6 @@ const DEFAULT_OPTIONS = {
   shading: 'ads',
   projection: 'perspective',
   fov: 48,
-  glow: true,
   bloom: true,
   glowStrength: 1.4,
   glowThreshold: 0.5,
@@ -48,6 +47,15 @@ const encode = (value) =>
 const decode = (hash) =>
   JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(hash), (c) => c.charCodeAt(0))))
 
+// Old saved states carry a second master switch, 'glow', that was ANDed
+// with 'bloom' by the renderer. Fold it into the single toggle so legacy
+// links keep their exact look, then drop the dead key.
+function foldLegacyGlow(options, saved) {
+  if (!saved || !('glow' in saved)) return
+  options.bloom = options.bloom !== false && saved.glow !== false
+  delete options.glow
+}
+
 function initialState() {
   let saved = {}
   try {
@@ -59,6 +67,7 @@ function initialState() {
   const parsed = parseBraid(braid)
   const options = { ...DEFAULT_OPTIONS, ...(saved.o ?? {}) }
   options.showPresets = false
+  foldLegacyGlow(options, saved.o)
   return {
     braid: parsed.state === 'ok' ? braid : DEFAULT_BRAID,
     diagram: braidToDiagram(parsed.state === 'ok' ? parsed.tokens : parseBraid(DEFAULT_BRAID).tokens),
@@ -158,7 +167,12 @@ export default function App() {
         if (!window.location.hash) return
         const saved = decode(window.location.hash.slice(1))
         if (typeof saved.b === 'string') onBraidChange(saved.b)
-        if (saved.o) setOptions((prev) => ({ ...prev, ...saved.o, showPresets: false }))
+        if (saved.o)
+          setOptions((prev) => {
+            const next = { ...prev, ...saved.o, showPresets: false }
+            foldLegacyGlow(next, saved.o)
+            return next
+          })
       } catch (e) {
         console.warn('Could not restore link state', e)
       }
