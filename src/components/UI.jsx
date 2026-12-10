@@ -210,7 +210,7 @@ export default function UI({
                   <NumberControl label="Lift" value={height} step={0.05} min={0} max={1.5} onChange={(v) => setOption('height', v)} />
                   <NumberControl label="Tube" value={radius} step={0.01} min={0.02} max={0.3} onChange={(v) => setOption('radius', v)} />
                   <NumberControl label="Lift Anim" value={options.liftAnim || 0} step={0.1} min={0} max={3} onChange={(v) => setOption('liftAnim', v)} />
-                  <NumberControl label="Lift Speed" value={options.liftSpeed || 0.5} step={0.05} min={0} max={2} onChange={(v) => setOption('liftSpeed', v)} />
+                  <NumberControl label="Wave Scale" value={options.liftSpeed ?? 0.5} step={0.05} min={0} max={2} onChange={(v) => setOption('liftSpeed', v)} />
                   <NumberControl label="Lift Chaos" value={options.liftChaos || 0.1} step={0.05} min={0} max={1} onChange={(v) => setOption('liftChaos', v)} />
                 </div>
               </>

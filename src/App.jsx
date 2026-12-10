@@ -75,13 +75,19 @@ export default function App() {
   const cameraRef = useRef(null)
 
   const parse = useMemo(() => parseBraid(braidText), [braidText])
+  // Integrated animation phase: Lift Anim is the speed, accumulated per
+  // frame so changing or re-enabling it never snaps the curve.
+  const animPhase = useRef(0)
   const [animTime, setAnimTime] = useState(0)
   useEffect(() => {
     if (!options.liftAnim) return
-    const start = performance.now()
+    let last = performance.now()
     let frame
-    const tick = () => {
-      setAnimTime((performance.now() - start) * 0.001)
+    const tick = (now) => {
+      const dt = Math.min(0.1, (now - last) * 0.001)
+      last = now
+      animPhase.current += dt * options.liftAnim
+      setAnimTime(animPhase.current)
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
@@ -91,8 +97,8 @@ export default function App() {
     () => diagramToCurves(knot, {
       height: options.height,
       time: animTime,
-      animSpeed: options.liftSpeed,
-      animChaos: options.liftChaos,
+      waveScale: options.liftSpeed ?? 1,
+      animChaos: options.liftChaos ?? 0,
     }),
     [knot, options.height, animTime, options.liftSpeed, options.liftChaos]
   )

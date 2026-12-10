@@ -1,27 +1,38 @@
 import { arcLengths, resampleClosed, smoothClosed } from './geometry.js'
 
-// Simple hash-based noise for time-varying lift
-function noise1d(x) {
-  x = (x * 12.9898) % 1
-  return Math.sin(x * 100000) * 43758.5453 % 1
-}
+const TAU = Math.PI * 2
 
-function noise2d(x, y) {
-  const nx = noise1d(x)
-  const ny = noise1d(y + 0.5)
-  return (nx + ny) * 0.5
-}
+const fract = (v) => v - Math.floor(v)
+// Deterministic phase per harmonic, so the string's character stays stable
+// across reloads and parameter changes.
+const modePhase = (m) => fract(Math.sin(m * 91.7) * 47453.7) * TAU
+
+// Vibrating-string wobble: superposition of integer harmonics along the
+// closed curve. Integer mode numbers make every term 2π-periodic in theta,
+// so the pattern is seamless where the curve closes. waveScale slides a
+// gaussian window across the mode spectrum (0 -> fundamental sway, 2 ->
+// fine ripples); each mode mixes a standing and a traveling wave whose
+// frequency grows with the mode number, like a real string.
+const MODE_COUNT = 7
+const modeWeight = (m, center) => Math.exp(-0.5 * ((m - center) / 1.1) ** 2)
 
 /**
  * Turn a planar diagram into 3D closed curves: over-strands rise, under-strands
  * dip, with a smooth Gaussian falloff along the curve. This is the visual
  * meaning of the crossing data.
  *
+ * The animation is a string-like wobble (see modeWeight above). The caller
+ * integrates the phase (speed baked in), so changing parameters
+ * mid-animation never snaps the curve.
+ *
  * @param {object} diagram
- * @param {{height?: number, time?: number, animSpeed?: number, animChaos?: number}} options
+ * @param {{height?: number, time?: number, waveScale?: number, animChaos?: number}} options
+ *   time: integrated animation phase (0 = frozen)
+ *   waveScale: harmonic focus (0 = whole-string sway, 2 = fine ripples)
+ *   animChaos: wobble amplitude
  * @returns {number[][][]} one array of [x,y,z] points per component
  */
-export function diagramToCurves(diagram, { height = 0.45, time = 0, animSpeed = 0, animChaos = 0 } = {}) {
+export function diagramToCurves(diagram, { height = 0.45, time = 0, waveScale = 1, animChaos = 0 } = {}) {
   const width = 0.46
   const curves = []
 
@@ -48,19 +59,24 @@ export function diagramToCurves(diagram, { height = 0.45, time = 0, animSpeed = 
           z += sign * height * influence
         }
       }
-      
-      // Add animated non-uniform lift variation
-      if (animSpeed > 0) {
-        const t = time * animSpeed
-        const basePhase = arc / total * Math.PI * 2
-        const chaos1 = noise2d(basePhase * 3, t * 0.3) - 0.5
-        const chaos2 = noise2d(basePhase * 7, t * 0.7) - 0.5
-        const chaos3 = noise2d(basePhase * 13, t * 0.5) - 0.5
-        z += (chaos1 * 0.6 + chaos2 * 0.3 + chaos3 * 0.15) * animChaos * height
-        // Breathing mode
-        z += Math.sin(basePhase * 2 + t) * 0.15 * animChaos * height * Math.sin(t * 0.7)
+
+      // Animated non-uniform lift: standing + traveling string modes.
+      if (animChaos > 0) {
+        const theta = (arc / total) * TAU
+        const center = 1 + waveScale * 2.5
+        let wobble = 0
+        let weightSum = 0
+        for (let m = 1; m <= MODE_COUNT; m++) {
+          const w = modeWeight(m, center)
+          if (w < 0.01) continue
+          const phase = m * theta + modePhase(m)
+          const omega = m * 1.9 * time
+          wobble += w * (0.65 * Math.sin(phase) * Math.cos(omega) + 0.35 * Math.sin(phase - omega))
+          weightSum += w
+        }
+        z += (wobble / (weightSum || 1)) * animChaos * height
       }
-      
+
       return [x, y, z]
     })
 
