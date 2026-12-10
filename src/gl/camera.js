@@ -25,28 +25,44 @@ export function cameraMatrices(camera, aspect) {
 }
 
 export function attachOrbitControls(canvas, camera, onChange) {
-  let dragging = false
-  let lastX = 0
-  let lastY = 0
+  // One finger (or mouse button) rotates; two fingers pinch-zoom.
+  const pointers = new Map()
+  let pinchDist = 0
+
+  const pinchDistance = () => {
+    const [a, b] = [...pointers.values()]
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
 
   const down = (e) => {
     if (e.button !== 0) return
-    dragging = true
-    lastX = e.clientX
-    lastY = e.clientY
-    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointers.size === 2) pinchDist = pinchDistance()
+    try { canvas.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
   }
   const move = (e) => {
-    if (!dragging) return
-    camera.yaw -= (e.clientX - lastX) * 0.008
-    camera.pitch = Math.max(-1.45, Math.min(1.45, camera.pitch + (e.clientY - lastY) * 0.008))
-    lastX = e.clientX
-    lastY = e.clientY
-    onChange()
+    const prev = pointers.get(e.pointerId)
+    if (!prev) return
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointers.size === 1) {
+      camera.yaw -= (e.clientX - prev.x) * 0.008
+      camera.pitch = Math.max(-1.45, Math.min(1.45, camera.pitch + (e.clientY - prev.y) * 0.008))
+      onChange()
+    } else if (pointers.size === 2) {
+      const d = pinchDistance()
+      if (pinchDist > 0 && d > 0) {
+        camera.distance = Math.max(2.5, Math.min(24, camera.distance * (pinchDist / d)))
+        onChange()
+      }
+      pinchDist = d
+    }
   }
   const up = (e) => {
-    dragging = false
-    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+    pointers.delete(e.pointerId)
+    if (pointers.size < 2) pinchDist = 0
+    try {
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+    } catch { /* synthetic events */ }
   }
   const wheel = (e) => {
     e.preventDefault()

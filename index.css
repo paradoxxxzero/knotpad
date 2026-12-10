@@ -11,7 +11,6 @@
   overflow: hidden;
   margin: 0;
   height: 100%;
-  touch-action: none;
   user-select: none;
 }
 
@@ -22,6 +21,9 @@ body {
   margin: 0;
   width: 100%;
   height: 100%;
+  /* Allow pan/scroll gestures but no double-tap zoom; the canvas and the
+     diagram svg opt out individually with touch-action: none. */
+  touch-action: manipulation;
 }
 
 button,
@@ -36,6 +38,7 @@ button { color: inherit; }
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
 }
 
 .global-error {
@@ -60,7 +63,7 @@ button { color: inherit; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 0.5em;
+  padding: calc(0.5em + env(safe-area-inset-top, 0px)) calc(0.5em + env(safe-area-inset-right, 0px)) calc(0.5em + env(safe-area-inset-bottom, 0px)) calc(0.5em + env(safe-area-inset-left, 0px));
   pointer-events: none;
 }
 
@@ -131,6 +134,7 @@ button { color: inherit; }
   max-width: 280px;
   overflow-y: auto;
   padding-right: 0.5em;
+  touch-action: pan-y;
 }
 .control-cluster {
   display: flex;
@@ -333,8 +337,8 @@ button { color: inherit; }
 
 .diagram-panel {
   position: fixed;
-  right: 0.75em;
-  bottom: 0.75em;
+  right: calc(0.75em + env(safe-area-inset-right, 0px));
+  bottom: calc(0.75em + env(safe-area-inset-bottom, 0px));
   z-index: 6;
   width: min(36vw, 460px);
   height: min(36vh, 340px);
@@ -481,7 +485,22 @@ button { color: inherit; }
 
 @media (max-width: 800px) {
   .ui { font-size: 0.8em; }
+  .ui-row { gap: 1em; }
   .diagram-panel { width: 55vw; height: 30vh; }
   .status-hint { display: none; }
   .formula { max-width: 60vw; }
+}
+
+@media (max-width: 600px) {
+  /* Stack: braid input first (full width), control column below it. */
+  .ui-row-middle { flex-wrap: wrap; align-content: flex-start; }
+  .formula {
+    order: -1;
+    margin-left: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+  .controls-full { max-width: 100%; max-height: 42vh; }
+  .button.small { font-size: 2em; }
+  .diagram-panel { width: calc(100vw - 1.5em); height: 32vh; }
 }
