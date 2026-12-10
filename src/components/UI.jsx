@@ -259,6 +259,14 @@ export default function UI({
                     max={3}
                     onChange={(v) => setOption("supersampling", v)}
                   />
+                  <NumberControl
+                    label="Detail"
+                    value={options.detail ?? 24}
+                    step={2}
+                    min={6}
+                    max={64}
+                    onChange={(v) => setOption("detail", Math.round(v))}
+                  />
                 </div>
               </>
             ) : null}

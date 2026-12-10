@@ -26,13 +26,15 @@ const modeWeight = (m, center) => Math.exp(-0.5 * ((m - center) / 1.1) ** 2)
  * mid-animation never snaps the curve.
  *
  * @param {object} diagram
- * @param {{height?: number, time?: number, waveScale?: number, animChaos?: number}} options
+ * @param {{height?: number, time?: number, waveScale?: number, animChaos?: number,
+ *   sampleStep?: number}} options
  *   time: integrated animation phase (0 = frozen)
  *   waveScale: harmonic focus (0 = whole-string sway, 2 = fine ripples)
  *   animChaos: wobble amplitude
+ *   sampleStep: arc-length spacing of the resampled curve (smaller = denser)
  * @returns {number[][][]} one array of [x,y,z] points per component
  */
-export function diagramToCurves(diagram, { height = 0.45, time = 0, waveScale = 1, animChaos = 0 } = {}) {
+export function diagramToCurves(diagram, { height = 0.45, time = 0, waveScale = 1, animChaos = 0, sampleStep = 0.1 } = {}) {
   const width = 0.46
   const curves = []
 
@@ -42,7 +44,7 @@ export function diagramToCurves(diagram, { height = 0.45, time = 0, waveScale = 
     // Drawings carry the exact curve the 2D panel renders, and their endpoint
     // arcs are measured on it; braids use their (already dense) samples.
     const base = diagram.components[comp].display ?? raw
-    const flat = resampleClosed(base, 0.1)
+    const flat = resampleClosed(base, sampleStep)
     const arcs = arcLengths(flat, true)
     const total = arcs.at(-1)
     const relevant = diagram.crossings.filter(

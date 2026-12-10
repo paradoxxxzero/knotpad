@@ -36,6 +36,7 @@ const DEFAULT_OPTIONS = {
   metalness: 0.1,
   roughness: 0.6,
   supersampling: 1,
+  detail: 24,
   liftAnim: 0,
   liftSpeed: 0.5,
   liftChaos: 0.1,
@@ -102,19 +103,23 @@ export default function App() {
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [options.liftAnim])
+  // Detail = radial segments of the tube; the longitudinal sampling follows
+  // so both directions gain resolution together (24 reproduces the old 0.1).
+  const detail = options.detail ?? 24
   const curves = useMemo(
     () => diagramToCurves(knot, {
       height: options.height,
       time: animTime,
       waveScale: options.liftSpeed ?? 1,
       animChaos: options.liftChaos ?? 0,
+      sampleStep: 2.4 / detail,
     }),
-    [knot, options.height, animTime, options.liftSpeed, options.liftChaos]
+    [knot, options.height, animTime, options.liftSpeed, options.liftChaos, detail]
   )
   const mesh = useMemo(() => {
     const curveColors = colorCurves(knot, { colorBy: options.colorBy, color: options.color })
-    return buildTube(curves, options.radius, 14, curveColors)
-  }, [curves, knot, options.radius, options.colorBy, options.color])
+    return buildTube(curves, options.radius, detail, curveColors)
+  }, [curves, knot, options.radius, options.colorBy, options.color, detail])
 
   const setOption = useCallback((key, value) => {
     setOptions((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
