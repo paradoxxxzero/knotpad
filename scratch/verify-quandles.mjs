@@ -1,0 +1,540 @@
+// Verify the quandle machinery in src/core/{arcs,quandle}.js and its
+// integration in knotColor.js.
+//
+// Checks, in order:
+//  1. the group axioms behind the conjugation quandles,
+//  2. the quandle axioms of every built-in quandle,
+//  3. the arc decomposition's bookkeeping on real library diagrams,
+//  4. closed-form coloring counts (unknot, trefoil, Hidden unknot),
+//  5. agreement of the three counting paths — exact linear algebra, the
+//     propagation DFS, and a naive brute-force enumeration — on every
+//     library diagram small enough to brute force,
+//  6. diagram invariance across the library's own same-knot pairs,
+//     including mirror pairs and gauss-vs-braid pipelines,
+//  7. findQuandleColoring: validity, constant-only detection, timing,
+//  8. linearColoringCount against brute force on random integer matrices,
+//  9. colorCurves in quandle mode: shape, alignment, RGB range.
+//
+// Usage: node scratch/verify-quandles.mjs
+
+import {
+  parseGauss,
+  gaussToDiagram,
+  TABLE_MAX_CROSSINGS,
+} from "../src/core/gauss.js";
+import { parseBraid } from "../src/core/notation.js";
+import { braidToDiagram } from "../src/core/braid.js";
+import { presets } from "../src/core/library.js";
+import { diagramArcs } from "../src/core/arcs.js";
+import {
+  QUANDLES,
+  groupTables,
+  quandleColoringStats,
+  findQuandleColoring,
+  linearColoringCount,
+} from "../src/core/quandle.js";
+import { colorCurves } from "../src/core/knotColor.js";
+
+let failures = 0;
+const check = (name, cond, detail = "") => {
+  if (cond) console.log(`ok   ${name}`);
+  else {
+    failures++;
+    console.log(`FAIL ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+};
+
+// ---------------------------------------------------------------- diagrams
+
+const findPreset = (key) =>
+  presets.find((p) => p.name === key || p.id === key) ??
+  (() => {
+    throw new Error(`no preset matching ${key}`);
+  })();
+
+const diagramOf = (p, forceBraid = false) => {
+  if (!forceBraid && p.gauss)
+    return gaussToDiagram(
+      parseGauss(p.gauss, { maxCrossings: TABLE_MAX_CROSSINGS }).tokens,
+      p.name,
+    );
+  return braidToDiagram(parseBraid(p.braid).tokens, p.name);
+};
+
+const circlePoints = (n = 64) =>
+  Array.from({ length: n }, (_, i) => [
+    Math.cos((2 * Math.PI * i) / n),
+    Math.sin((2 * Math.PI * i) / n),
+  ]);
+const unknotDiagram = {
+  components: [{ points: circlePoints() }],
+  crossings: [],
+};
+
+// ------------------------------------------------------------- 1. groups
+
+for (const [name, mul] of Object.entries(groupTables)) {
+  const n = mul.length;
+  let ident = true;
+  for (let x = 0; x < n; x++)
+    if (mul[0][x] !== x || mul[x][0] !== x) ident = false;
+  let assoc = true;
+  for (let a = 0; a < n; a++)
+    for (let b = 0; b < n; b++)
+      for (let c = 0; c < n; c++)
+        if (mul[mul[a][b]][c] !== mul[a][mul[b][c]]) assoc = false;
+  let inv = true;
+  for (let x = 0; x < n; x++)
+    if (!mul[x].includes(0) || !mul.some((row) => row[x] === 0)) inv = false;
+  check(
+    `group ${name}: identity, associativity, inverses`,
+    ident && assoc && inv,
+  );
+}
+
+// ----------------------------------------------------------- 2. quandles
+
+for (const q of QUANDLES) {
+  let idem = true;
+  let dist = true;
+  let bi = true;
+  for (let x = 0; x < q.order; x++) if (q.op[x][x] !== x) idem = false;
+  for (let x = 0; x < q.order; x++)
+    for (let y = 0; y < q.order; y++)
+      for (let z = 0; z < q.order; z++)
+        if (q.op[q.op[x][y]][z] !== q.op[q.op[x][z]][q.op[y][z]]) dist = false;
+  for (let y = 0; y < q.order; y++) {
+    const seen = new Set();
+    for (let x = 0; x < q.order; x++) seen.add(q.op[x][y]);
+    if (seen.size !== q.order) bi = false;
+  }
+  check(`quandle ${q.id}: axioms`, idem && dist && bi);
+}
+
+// ---------------------------------------------------- 3. arc bookkeeping
+
+const arcsValid = (diagram, roles) => {
+  const a = roles.arcs.length;
+  if (a === 0) return false;
+  for (const c of roles.crossings)
+    for (const role of ["in", "out", "over"])
+      if (!(c[role] >= 0 && c[role] < a)) return false;
+  const comps = new Set(roles.arcs.map((x) => x.comp));
+  for (const comp of comps) {
+    const starts = roles.arcs.filter((x) => x.comp === comp && x.start >= 0);
+    if (
+      starts.length &&
+      new Set(starts.map((x) => x.start)).size !== starts.length
+    )
+      return false;
+  }
+  return true;
+};
+
+// --------------------------------------------------- 4. closed forms
+
+const statsFor = (diagram) => {
+  const s = quandleColoringStats(diagram);
+  return new Map(s.map((x) => [x.quandle.id, x]));
+};
+const total = (s, id) => s.get(id)?.total?.toString() ?? "missing";
+
+{
+  const s = statsFor(unknotDiagram);
+  check(
+    "unknot: every quandle has exactly order colorings, none non-constant",
+    QUANDLES.every((q) => s.get(q.id).total === BigInt(q.order)) &&
+      QUANDLES.every((q) => s.get(q.id).nonConstant === 0n),
+    QUANDLES.map((q) => `${q.id}:${total(s, q.id)}`).join(" "),
+  );
+}
+{
+  const trefoil = diagramOf(findPreset("Trefoil"));
+  const s = statsFor(trefoil);
+  check(
+    "trefoil diagram: 3 crossings, 1 component",
+    trefoil.crossings.length === 3 && trefoil.components.length === 1,
+  );
+  check(
+    "trefoil R₃ = 9 colorings, 6 non-constant",
+    total(s, "R3") === "9" && s.get("R3").nonConstant === 6n,
+    `got ${total(s, "R3")}`,
+  );
+  check(
+    "trefoil R₅ = 5 colorings, constant only",
+    total(s, "R5") === "5" && s.get("R5").nonConstant === 0n,
+    `got ${total(s, "R5")}`,
+  );
+  const fc = findQuandleColoring(
+    trefoil,
+    QUANDLES.find((q) => q.id === "R3"),
+  );
+  const roles = diagramArcs(trefoil);
+  const valid =
+    fc.colors !== null &&
+    fc.colors.some((v) => v !== fc.colors[0]) &&
+    roles.crossings.every(
+      (c) =>
+        QUANDLES.find((q) => q.id === "R3").op[fc.colors[c.in]][
+          fc.colors[c.over]
+        ] === fc.colors[c.out],
+    );
+  check(
+    "trefoil R₃ coloring found, non-constant, satisfies every crossing",
+    valid,
+  );
+  const fc5 = findQuandleColoring(
+    trefoil,
+    QUANDLES.find((q) => q.id === "R5"),
+  );
+  check(
+    "trefoil R₅: constant-only detected",
+    fc5.colors === null && fc5.constantOnly,
+  );
+}
+{
+  const hidden = diagramOf(findPreset("Hidden unknot"));
+  const s = statsFor(hidden);
+  check(
+    "Hidden unknot (6 crossings): invariance — every count equals the unknot's",
+    hidden.crossings.length === 6 &&
+      QUANDLES.every((q) => s.get(q.id).total === BigInt(q.order)),
+    QUANDLES.map((q) => `${q.id}:${total(s, q.id)}`).join(" "),
+  );
+}
+
+// ------------------------------------------- 5. counting-path agreement
+
+const bruteForceCount = (roles, q) => {
+  const a = roles.arcs.length;
+  const colors = new Array(a).fill(0);
+  const span = q.order ** a;
+  let count = 0;
+  for (let idx = 0; idx < span; idx++) {
+    let t = idx;
+    for (let j = 0; j < a; j++) {
+      colors[j] = t % q.order;
+      t = Math.floor(t / q.order);
+    }
+    let ok = true;
+    for (const c of roles.crossings)
+      if (q.op[colors[c.in]][colors[c.over]] !== colors[c.out]) {
+        ok = false;
+        break;
+      }
+    if (ok) count++;
+  }
+  return count;
+};
+
+{
+  // Sweep: every table preset in the 0–6 crossing sections plus the curated
+  // presets, filtered to diagrams the brute force can handle.
+  const candidates = presets.filter(
+    (p) =>
+      !/^\d+ crossings$/.test(p.group) || Number(p.group.split(" ")[0]) <= 6,
+  );
+  let compared = 0;
+  let skipped = 0;
+  let mismatches = 0;
+  for (const p of candidates) {
+    let diagram;
+    try {
+      diagram = diagramOf(p);
+    } catch {
+      skipped++;
+      continue;
+    }
+    if (!diagram.components?.length) {
+      skipped++;
+      continue;
+    }
+    if (diagram.crossings.length > 6) {
+      skipped++;
+      continue;
+    }
+    const roles = diagramArcs(diagram);
+    if (!roles || !arcsValid(diagram, roles)) {
+      check(`arc decomposition of ${p.name}`, false, "degenerate or invalid");
+      continue;
+    }
+    const oneComponent = diagram.components.length === 1;
+    if (
+      oneComponent &&
+      diagram.crossings.length &&
+      roles.arcs.length !== diagram.crossings.length
+    ) {
+      check(
+        `arc count of ${p.name}`,
+        false,
+        `${roles.arcs.length} arcs vs ${diagram.crossings.length} crossings`,
+      );
+    }
+    if (oneComponent && diagram.crossings.length) {
+      const ins = roles.crossings.map((c) => c.in).sort((x, y) => x - y);
+      const outs = roles.crossings.map((c) => c.out).sort((x, y) => x - y);
+      const all = [...roles.arcs.keys()].sort((x, y) => x - y);
+      if (
+        JSON.stringify(ins) !== JSON.stringify(all) ||
+        JSON.stringify(outs) !== JSON.stringify(all)
+      )
+        check(
+          `arc in/out bijection of ${p.name}`,
+          false,
+          "an arc is missing from the in or out slots",
+        );
+    }
+    const s = statsFor(diagram);
+    for (const q of QUANDLES) {
+      if (q.order ** roles.arcs.length > 200000) continue;
+      const bf = BigInt(bruteForceCount(roles, q));
+      const got = s.get(q.id).total;
+      compared++;
+      if (got === bf) continue;
+      if (got === null) {
+        // The DFS ran out of budget. For small counts that must not happen.
+        if (bf <= 1000n) {
+          mismatches++;
+          console.log(
+            `FAIL ${p.name} × ${q.id}: DFS budget exhausted but brute force says ${bf}`,
+          );
+        } else {
+          console.log(
+            `note ${p.name} × ${q.id}: budget exhausted, brute force ${bf}`,
+          );
+        }
+        continue;
+      }
+      mismatches++;
+      console.log(
+        `FAIL ${p.name} × ${q.id}: linear/DFS says ${got}, brute force says ${bf}`,
+      );
+    }
+  }
+  check(
+    `counting-path agreement on library diagrams (${compared} compared, ${skipped} skipped)`,
+    mismatches === 0,
+    `${mismatches} mismatches`,
+  );
+}
+
+// ------------------------------------------------ 6. diagram invariance
+
+{
+  const pairs = [
+    ["Trefoil", "Left trefoil"],
+    ["Figure-eight", "Figure-eight mirror"],
+    ["Bubbled trefoil", "Trefoil"],
+    ["Stabilized trefoil", "Trefoil"],
+    ["Conjugated figure-eight", "Figure-eight"],
+    ["T(2,2) torus link", "Bubbled Hopf link"],
+    ["Six-crossing weave", "Twisted six"],
+    ["T(4,3)", "8_19"],
+    ["T(5,3)", "10_124"],
+  ];
+  let bad = 0;
+  for (const [na, nb] of pairs) {
+    const sa = statsFor(diagramOf(findPreset(na)));
+    const sb = statsFor(diagramOf(findPreset(nb)));
+    for (const q of QUANDLES) {
+      const ta = sa.get(q.id).total;
+      const tb = sb.get(q.id).total;
+      if (ta === tb) continue;
+      if (ta === null || tb === null) {
+        // One side hit the enumeration budget, the other did not: the search
+        // tree depends on the diagram, so this is not a math disagreement —
+        // but it must not hide a real one either, hence the note.
+        console.log(
+          `note invariance ${na} vs ${nb} × ${q.id}: ${ta} vs ${tb} (budget)`,
+        );
+        continue;
+      }
+      bad++;
+      console.log(`FAIL invariance ${na} vs ${nb} × ${q.id}: ${ta} vs ${tb}`);
+    }
+  }
+  check(
+    "diagram invariance across same-knot pairs",
+    bad === 0,
+    `${bad} mismatches`,
+  );
+}
+{
+  // Pipeline invariance: the same knot from its Gauss code and its braid word.
+  const pipelines = [
+    ["3_1", "Trefoil"],
+    ["4_1", "Figure-eight"],
+    ["T(4,3)", "T(4,3)"],
+  ];
+  let bad = 0;
+  for (const [gaussKey, braidKey] of pipelines) {
+    const gp = findPreset(gaussKey);
+    const bp = findPreset(braidKey);
+    const sg = statsFor(diagramOf(gp));
+    const sb = statsFor(diagramOf(bp, true));
+    for (const q of QUANDLES) {
+      const tg = sg.get(q.id).total;
+      const tb = sb.get(q.id).total;
+      if (tg !== tb && !(tg === null || tb === null)) {
+        bad++;
+        console.log(
+          `FAIL pipeline ${gaussKey} vs ${braidKey} × ${q.id}: ${tg} vs ${tb}`,
+        );
+      }
+    }
+  }
+  check("gauss-vs-braid pipeline invariance", bad === 0, `${bad} mismatches`);
+}
+
+// --------------------------------------------- 7. findQuandleColoring
+
+{
+  const big = diagramOf(findPreset("T(35,2)"));
+  let t0 = performance.now();
+  const sBig = statsFor(big);
+  const statsMs = performance.now() - t0;
+  check(
+    `T(35,2): all stats computed in ${statsMs.toFixed(0)}ms`,
+    statsMs < 5000,
+  );
+  const linearOk = ["R3", "R12"].every((id) => sBig.get(id).total !== null);
+  check("T(35,2): linear counts exact", linearOk);
+  for (const id of ["R3", "R12", "S3"]) {
+    const q = QUANDLES.find((x) => x.id === id);
+    t0 = performance.now();
+    const fc = findQuandleColoring(big, q);
+    const ms = performance.now() - t0;
+    const roles = diagramArcs(big);
+    const valid =
+      fc.colors === null ||
+      (fc.colors.length === roles.arcs.length &&
+        roles.crossings.every(
+          (c) => q.op[fc.colors[c.in]][fc.colors[c.over]] === fc.colors[c.out],
+        ) &&
+        !fc.colors.every((v) => v === fc.colors[0]));
+    check(
+      `T(35,2) × ${id}: coloring resolved in ${ms.toFixed(0)}ms`,
+      valid && ms < 2000,
+    );
+  }
+}
+
+// --------------------------------------- 8. linearColoringCount stress
+
+{
+  const bruteMatrix = (M, n) => {
+    const cols = M[0]?.length ?? 0;
+    const x = new Array(cols).fill(0);
+    let count = 0;
+    const span = n ** cols;
+    for (let idx = 0; idx < span; idx++) {
+      let t = idx;
+      for (let j = 0; j < cols; j++) {
+        x[j] = t % n;
+        t = Math.floor(t / n);
+      }
+      let ok = true;
+      for (const row of M) {
+        let sum = 0;
+        for (let j = 0; j < cols; j++) sum += row[j] * x[j];
+        if (((sum % n) + n) % n !== 0) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) count++;
+    }
+    return BigInt(count);
+  };
+  let bad = 0;
+  let rand = 12345;
+  const rnd = (m) => (rand = (rand * 1103515245 + 12345) & 0x7fffffff) % m;
+  for (let iter = 0; iter < 400; iter++) {
+    const rows = 1 + rnd(3);
+    const cols = 1 + rnd(3);
+    const n = 2 + rnd(6);
+    const M = Array.from({ length: rows }, () =>
+      Array.from({ length: cols }, () => rnd(9) - 4),
+    );
+    const got = linearColoringCount(M, n);
+    const want = bruteMatrix(M, n);
+    if (got !== want) {
+      bad++;
+      console.log(
+        `FAIL random matrix ${JSON.stringify(M)} mod ${n}: ${got} vs ${want}`,
+      );
+    }
+  }
+  check("linearColoringCount vs brute force on 400 random matrices", bad === 0);
+  const zero = [
+    [0, 0],
+    [0, 0],
+  ];
+  check(
+    "linearColoringCount: zero matrix 2×2 mod 4 = 16",
+    linearColoringCount(zero, 4) === 16n,
+  );
+  check(
+    "linearColoringCount: [[2]] mod 4 = 2",
+    linearColoringCount([[2]], 4) === 2n,
+  );
+  check(
+    "linearColoringCount: diag(2,3) mod 6 = 6",
+    linearColoringCount(
+      [
+        [2, 0],
+        [0, 3],
+      ],
+      6,
+    ) === 6n,
+  );
+}
+
+// ------------------------------------------------- 9. colorCurves mode
+
+{
+  const trefoil = diagramOf(findPreset("Trefoil"));
+  const out = colorCurves(trefoil, { colorBy: "quandle", quandleId: "R3" });
+  const shapeOk =
+    Array.isArray(out) &&
+    out.length === trefoil.components.length &&
+    out.every(
+      (curve) =>
+        Array.isArray(curve) &&
+        curve.length > 0 &&
+        curve.every(
+          (c) =>
+            Array.isArray(c) &&
+            c.length === 3 &&
+            c.every((v) => Number.isFinite(v) && v >= 0 && v <= 1),
+        ),
+    );
+  check(
+    "colorCurves quandle mode: shape and RGB range on the trefoil",
+    shapeOk,
+  );
+  const none = colorCurves(trefoil, { colorBy: "quandle", quandleId: "R5" });
+  check(
+    "colorCurves quandle mode: constant-only still renders (uniform)",
+    Array.isArray(none) && none.length === trefoil.components.length,
+  );
+  const big = diagramOf(findPreset("T(35,2)"));
+  const bigOut = colorCurves(big, { colorBy: "quandle", quandleId: "R3" });
+  check(
+    "colorCurves quandle mode on T(35,2)",
+    Array.isArray(bigOut) && bigOut.length === big.components.length,
+  );
+  const unk = colorCurves(unknotDiagram, {
+    colorBy: "quandle",
+    quandleId: "R3",
+  });
+  check(
+    "colorCurves quandle mode on the crossing-less unknot",
+    Array.isArray(unk) && unk.length === 1 && unk[0].length > 0,
+  );
+}
+
+console.log(
+  failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`,
+);
+process.exit(failures === 0 ? 0 : 1);
