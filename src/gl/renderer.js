@@ -334,17 +334,6 @@ export function createRenderer(canvas) {
       const dpr = Math.max(0.5, options.supersampling || 1);
       let width = Math.max(1, Math.round(canvas.clientWidth * dpr));
       let height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-      // Large backing stores become unreliable on some drivers (a 31MP
-      // buffer on a 2816px-wide window rendered sheared off-center); 14MP
-      // is the verified-good ceiling with margin, and supersampling beyond
-      // it buys nothing visible — clamp the store.
-      const budget = 14e6;
-      const pixels = width * height;
-      if (pixels > budget) {
-        const s = Math.sqrt(budget / pixels);
-        width = Math.max(1, Math.floor(width * s));
-        height = Math.max(1, Math.floor(height * s));
-      }
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
