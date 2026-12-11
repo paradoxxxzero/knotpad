@@ -1,3 +1,12 @@
+import { useEffect, useState } from "react";
+
+// The input keeps its own raw text (as fracture's Number does), so every
+// keystroke is accepted: "-" or a half-typed number never snaps back
+// mid-edit. The parsed value commits only when it is a number within
+// range; otherwise the field takes its invalid outline and the last
+// committed value stands. An external change to `value` (+/- buttons,
+// ambiance presets, shared links) rewrites the text, unless the text
+// already means the same number.
 export default function NumberControl({
   label,
   value,
@@ -7,18 +16,51 @@ export default function NumberControl({
   max = Infinity,
   format,
 }) {
+  const display = (v) =>
+    format ? format(v) : String(Math.round(v * 1000) / 1000);
+  const [raw, setRaw] = useState(() => display(value));
+  const [valid, setValid] = useState(true);
+
+  useEffect(() => {
+    if (parseFloat(raw) !== value) {
+      setRaw(display(value));
+      setValid(true);
+    }
+    // The raw text and display are only read when value changes, which is
+    // the one event that may legitimately overwrite an edit in progress.
+  }, [value]);
+
   const clamp = (v) => Math.max(min, Math.min(max, v));
-  const change = (v) => {
-    if (!Number.isNaN(v)) onChange(clamp(v));
-  };
   // Snap +/- results to the step's decimal precision so repeated clicks
   // don't accumulate float dust (0.7000000000000002) in state and links.
   const decimals = (String(step).split(".")[1] || "").length;
   const power = 10 ** decimals;
-  const bump = (dir) =>
-    change(Math.round((value + dir * step) * power) / power);
+  const bump = (dir) => {
+    const next = clamp(Math.round((value + dir * step) * power) / power);
+    setRaw(display(next));
+    setValid(true);
+    onChange(next);
+  };
+
+  const handle = (e) => {
+    const text = e.target.value;
+    setRaw(text);
+    const parsed = parseFloat(text);
+    if (
+      text !== "" &&
+      !Number.isNaN(parsed) &&
+      parsed >= min &&
+      parsed <= max
+    ) {
+      setValid(true);
+      onChange(parsed);
+    } else {
+      setValid(false);
+    }
+  };
+
   return (
-    <label className="number">
+    <label className={`number${valid ? "" : " invalid"}`}>
       <span className="number-label">{label}</span>
       <span className="number-control">
         <button
@@ -30,10 +72,9 @@ export default function NumberControl({
         </button>
         <input
           type="text"
-          value={
-            format ? format(value) : String(Math.round(value * 1000) / 1000)
-          }
-          onChange={(e) => change(parseFloat(e.target.value))}
+          value={raw}
+          onChange={handle}
+          aria-invalid={!valid}
           spellCheck={false}
         />
         <button

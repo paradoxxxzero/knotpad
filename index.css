@@ -483,6 +483,11 @@ button.braid-label:hover {
   min-width: 6.5em;
   outline: none;
 }
+/* Half-typed or out-of-range text stays in the field, outlined like the
+   braid input's invalid state, until it parses to a committed value. */
+.number.invalid input {
+  outline: 2px solid #ff3b3b;
+}
 
 .number .plusminus {
   background: none;
