@@ -45,9 +45,11 @@ export default function UI({
   knot,
   source,
   wordStale,
+  inputMode,
   options,
   setOption,
   onBraidChange,
+  onToggleNotation,
   onPreset,
   onDraw,
   onFlip,
@@ -193,7 +195,9 @@ export default function UI({
               knot={knot}
               source={source}
               wordStale={wordStale}
+              inputMode={inputMode}
               onChange={onBraidChange}
+              onToggleNotation={onToggleNotation}
             />
           ) : null}
         </div>

@@ -1,16 +1,16 @@
-import { isGaussText } from "../core/gauss.js";
-
 export default function BraidInput({
   text,
   parse,
   knot,
   source,
   wordStale,
+  inputMode,
   onChange,
+  onToggleNotation,
 }) {
-  // The square brackets decide what the input is; the label follows the
-  // text so it switches as soon as the first bracket is typed.
-  const gauss = isGaussText(text);
+  // The notation toggle decides how the text is read; the label is the
+  // control that switches it.
+  const gauss = inputMode === "gauss";
   const status =
     parse.state === "invalid"
       ? parse.error
@@ -24,22 +24,28 @@ export default function BraidInput({
 
   return (
     <div className={`formula ${parse.state === "invalid" ? "invalid" : ""}`}>
-      <label className="braid-label" htmlFor="braid-input">
+      <button
+        type="button"
+        className="braid-label"
+        onClick={onToggleNotation}
+        title={gauss ? "Switch to braid word" : "Switch to Gauss code"}
+      >
         {gauss ? "G =" : "β ="}
-      </label>
+      </button>
       <div className="braid-main">
         <div className="braid-field">
           <input
             id="braid-input"
             value={text}
             onChange={(e) => onChange(e.target.value)}
-            placeholder={gauss ? "[-1, 3, -2, 1, -3, 2]" : "1 -2 1 -2"}
+            placeholder={gauss ? "-1, 3, -2, 1, -3, 2" : "1 -2 1 -2"}
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"
             aria-invalid={parse.state === "invalid"}
           />
         </div>
+        <div className="braid-mode">{gauss ? "Gauss code" : "braid word"}</div>
         <div className={`braid-status ${parse.state}`}>{status}</div>
         {source === "draw" ? (
           <span className="source-tag">custom diagram</span>

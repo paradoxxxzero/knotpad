@@ -6,6 +6,10 @@
 // once under. Links write one braced list per component; a single-component
 // code may drop the braces.
 //
+// Square brackets are not part of the syntax: the input mode (braid word or
+// Gauss code) decides which notation the text is read as. Brackets are still
+// stripped when present, so codes pasted from references keep working.
+//
 // Unlike a braid word, a Gauss code carries no embedding, so one has to be
 // rebuilt. The code determines the 4-regular projection graph (vertices =
 // crossings, edges = the strand arcs between consecutive visits) and the
@@ -30,6 +34,9 @@ const MAX_CROSSINGS = 16;
 
 // ---------------------------------------------------------------- parsing
 
+// Legacy discriminator: links saved before the notation toggle encoded a
+// Gauss code by wrapping it in square brackets. Used only to restore such
+// links; live input carries the mode explicitly.
 export function isGaussText(raw) {
   for (const c of String(raw ?? "")) {
     if (/\s/.test(c)) continue;
@@ -53,16 +60,19 @@ const invalid = (error) => ({
 
 /**
  * Parse a Gauss code. Returns the same three states as parseBraid so the UI
- * can distinguish "still typing" from "definitely wrong".
+ * can distinguish "still typing" from "definitely wrong". Without a closing
+ * bracket there is no structural signal that the code is complete, so a code
+ * that is merely missing a visit reports as incomplete — appending crossings
+ * can still fix it — while everything definitely wrong reports as invalid.
  * @param {string} raw
  */
 export function parseGauss(raw) {
   const text = String(raw ?? "")
     .trim()
+    .replace(/[[\]]/g, "")
     .replace(/−/g, "-"); // unicode minus pasted from references
-  if (!text.startsWith("[")) return invalid("Gauss codes start with [");
-  if (!text.endsWith("]")) return incomplete("Need ] to close the Gauss code");
-  const body = text.slice(1, -1);
+  const body = text.trim();
+  if (!body) return incomplete("Type a Gauss code, e.g. -1, 3, -2, 1, -3, 2");
 
   // Split into top-level groups. Braced groups are components; with no
   // braces at all the whole body is one flat component list.
@@ -105,12 +115,20 @@ export function parseGauss(raw) {
   const comps = [];
   for (const list of groups) {
     const entries = [];
-    for (const tok of list.split(/[,\s]+/).filter(Boolean)) {
+    const toks = list.split(/[,\s]+/).filter(Boolean);
+    for (let ti = 0; ti < toks.length; ti++) {
+      const tok = toks[ti];
       const m = /^([+-]?)(\d+)$/.exec(tok);
-      if (!m) return invalid(`“${tok}” is not a signed crossing number`);
-      const value = Number(m[2]);
-      if (value < 1) return invalid("Crossing numbers start at 1");
-      entries.push({ cross: value, sign: m[1] === "-" ? -1 : 1 });
+      if (m) {
+        const value = Number(m[2]);
+        if (value < 1) return invalid("Crossing numbers start at 1");
+        entries.push({ cross: value, sign: m[1] === "-" ? -1 : 1 });
+        continue;
+      }
+      // A bare sign at the very end is a token still being typed.
+      if (/^[+-]$/.test(tok) && ti === toks.length - 1)
+        return incomplete("Need a crossing number after the sign");
+      return invalid(`“${tok}” is not a signed crossing number`);
     }
     comps.push(entries);
   }
@@ -127,7 +145,10 @@ export function parseGauss(raw) {
     for (const e of list) e.cross = renumber.get(e.cross);
 
   const problem = validateComps(comps);
-  if (problem) return invalid(problem);
+  if (problem)
+    return problem.level === "incomplete"
+      ? incomplete(problem.message)
+      : invalid(problem.message);
 
   if (renumber.size > MAX_CROSSINGS)
     return invalid(
@@ -149,8 +170,11 @@ export function parseGauss(raw) {
  * crossing visited exactly twice (once over, once under), and no component
  * visiting the same crossing twice in a row (a curl — a loop edge based at
  * the crossing, which Reidemeister I removes and the layout cannot draw).
+ * A code that is merely missing a visit reports as incomplete — appending
+ * crossings can still fix it — while everything else that is wrong is
+ * definitely invalid.
  * @param {Array<Array<{cross:number, sign:number}>>} comps
- * @returns {string|null} error message or null
+ * @returns {{level: "incomplete"|"invalid", message: string}|null}
  */
 function validateComps(comps) {
   const visits = new Map();
@@ -161,16 +185,28 @@ function validateComps(comps) {
     }
   for (const [cross, signs] of visits) {
     if (signs.length > 2)
-      return `Crossing ${cross} is visited ${signs.length} times`;
+      return {
+        level: "invalid",
+        message: `Crossing ${cross} is visited ${signs.length} times`,
+      };
     if (signs.length === 2 && signs[0] === signs[1])
-      return `Crossing ${cross} needs one over and one under visit`;
+      return {
+        level: "invalid",
+        message: `Crossing ${cross} needs one over and one under visit`,
+      };
     if (signs.length === 1)
-      return `Crossing ${cross} is visited once — needs two`;
+      return {
+        level: "incomplete",
+        message: `Crossing ${cross} is visited once — needs two`,
+      };
   }
   for (const list of comps)
     for (let p = 0; p < list.length; p++)
       if (list[p].cross === list[(p + 1) % list.length].cross)
-        return `Crossing ${list[p].cross} is visited twice in a row — untwist that curl (Reidemeister I) first`;
+        return {
+          level: "invalid",
+          message: `Crossing ${list[p].cross} is visited twice in a row — untwist that curl (Reidemeister I) first`,
+        };
   return null;
 }
 
@@ -706,7 +742,7 @@ function verifyPolys(G, L, polys) {
  */
 export function gaussToDiagram(comps, name = "Gauss code") {
   const problem = validateComps(comps);
-  if (problem) throw new Error(problem);
+  if (problem) throw new Error(problem.message);
   const G = buildGraph(comps);
   const n = G.vertices.length;
   const components = comps.map(() => null);

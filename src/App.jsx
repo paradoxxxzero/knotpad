@@ -10,6 +10,8 @@ import { ambiances } from "./gl/ambiances.js";
 import { buildTube } from "./gl/tube.js";
 
 const DEFAULT_BRAID = "1 1 1";
+// Gauss is the default notation; the trefoil code matches the trefoil braid.
+const DEFAULT_GAUSS = "-1, 3, -2, 1, -3, 2";
 const DEFAULT_OPTIONS = {
   density: "simple",
   readable: false,
@@ -69,10 +71,21 @@ function initialState() {
   } catch (e) {
     console.warn("Ignoring invalid link state", e);
   }
-  const braid = typeof saved.b === "string" ? saved.b : DEFAULT_BRAID;
-  // Gauss codes (square-bracketed) and braid words share one input; the
-  // brackets decide which parser reads the text.
-  const isGauss = isGaussText(braid);
+  // The notation toggle decides which parser reads the text. Links saved
+  // before the toggle carried no mode: a bracketed code was a Gauss code,
+  // anything else a braid word. A fresh visit starts in Gauss mode.
+  const hasText = typeof saved.b === "string";
+  const inputMode =
+    saved.m === "braid" || saved.m === "gauss"
+      ? saved.m
+      : hasText
+        ? isGaussText(saved.b)
+          ? "gauss"
+          : "braid"
+        : "gauss";
+  const fallback = inputMode === "gauss" ? DEFAULT_GAUSS : DEFAULT_BRAID;
+  const braid = hasText ? saved.b : fallback;
+  const isGauss = inputMode === "gauss";
   const parsed = isGauss ? parseGauss(braid) : parseBraid(braid);
   const options = { ...DEFAULT_OPTIONS, ...(saved.o ?? {}) };
   options.showPresets = false;
@@ -94,9 +107,10 @@ function initialState() {
     diagram = braidToDiagram(parseBraid(DEFAULT_BRAID).tokens);
   }
   return {
-    braid: ok ? braid : DEFAULT_BRAID,
+    braid: ok ? braid : fallback,
     diagram,
     source,
+    inputMode,
     options,
   };
 }
@@ -104,6 +118,7 @@ function initialState() {
 export default function App() {
   const [initial] = useState(initialState);
   const [braidText, setBraidText] = useState(initial.braid);
+  const [inputMode, setInputMode] = useState(initial.inputMode);
   const [knot, setKnot] = useState(initial.diagram);
   const [source, setSource] = useState(initial.source);
   const [options, setOptions] = useState(initial.options);
@@ -111,8 +126,8 @@ export default function App() {
 
   const parse = useMemo(
     () =>
-      isGaussText(braidText) ? parseGauss(braidText) : parseBraid(braidText),
-    [braidText],
+      inputMode === "gauss" ? parseGauss(braidText) : parseBraid(braidText),
+    [braidText, inputMode],
   );
   // Integrated animation phase: Lift Anim is the speed, accumulated per
   // frame so changing or re-enabling it never snaps the curve.
@@ -180,7 +195,7 @@ export default function App() {
     if (
       source === "draw" ||
       source === "gauss" ||
-      isGaussText(braidText) ||
+      inputMode !== "braid" ||
       parse.state !== "ok"
     )
       return false;
@@ -192,7 +207,7 @@ export default function App() {
         c.over.pointIndex !== canonical.crossings[i].over.pointIndex ||
         c.under.pointIndex !== canonical.crossings[i].under.pointIndex,
     );
-  }, [knot, source, braidText, parse]);
+  }, [knot, source, inputMode, parse]);
 
   const setOption = useCallback((key, value) => {
     setOptions((prev) =>
@@ -200,31 +215,44 @@ export default function App() {
     );
   }, []);
 
-  const onBraidChange = useCallback((text) => {
+  // Read the text under the given notation and adopt it when valid; the
+  // diagram only changes on a successful parse, so typing never blanks the
+  // view.
+  const applyText = useCallback((text, notation) => {
     setBraidText(text);
-    if (isGaussText(text)) {
-      const parsed = parseGauss(text);
-      if (parsed.state === "ok") {
-        try {
-          setKnot(gaussToDiagram(parsed.tokens));
-          setSource("gauss");
-          setOptions((prev) => ({ ...prev, mode: "view" }));
-        } catch (e) {
-          console.warn("Could not lay out this Gauss code", e);
-        }
+    const parsed = notation === "gauss" ? parseGauss(text) : parseBraid(text);
+    if (parsed.state !== "ok") return;
+    try {
+      if (notation === "gauss") {
+        setKnot(gaussToDiagram(parsed.tokens));
+        setSource("gauss");
+      } else {
+        setKnot(braidToDiagram(parsed.tokens));
+        setSource("braid");
       }
-      return;
-    }
-    const result = parseBraid(text);
-    if (result.state === "ok") {
-      setKnot(braidToDiagram(result.tokens));
-      setSource("braid");
       setOptions((prev) => ({ ...prev, mode: "view" }));
+    } catch (e) {
+      console.warn("Could not lay out this Gauss code", e);
     }
   }, []);
 
+  const onBraidChange = useCallback(
+    (text) => applyText(text, inputMode),
+    [applyText, inputMode],
+  );
+
+  // The β = / G = label toggles the notation. The current text is re-read
+  // under the new one — usually showing what does not parse, rather than
+  // silently clearing it.
+  const onToggleNotation = useCallback(() => {
+    const next = inputMode === "gauss" ? "braid" : "gauss";
+    setInputMode(next);
+    applyText(braidText, next);
+  }, [applyText, inputMode, braidText]);
+
   const onPreset = useCallback((preset) => {
     setBraidText(preset.braid);
+    setInputMode("braid");
     const tokens = parseBraid(preset.braid).tokens;
     setKnot(braidToDiagram(tokens, preset.name));
     setSource("preset");
@@ -246,20 +274,34 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const state = { b: braidText, o: { ...options, showPresets: false } };
+    const state = {
+      b: braidText,
+      o: { ...options, showPresets: false },
+      m: inputMode,
+    };
     try {
       window.history.replaceState(null, "", `#${encode(state)}`);
     } catch (e) {
       console.warn("Could not save link state", e);
     }
-  }, [braidText, options]);
+  }, [braidText, options, inputMode]);
 
   useEffect(() => {
     const onPop = () => {
       try {
         if (!window.location.hash) return;
         const saved = decode(window.location.hash.slice(1));
-        if (typeof saved.b === "string") onBraidChange(saved.b);
+        if (typeof saved.b === "string") {
+          // Links saved before the notation toggle carried no mode.
+          const notation =
+            saved.m === "braid" || saved.m === "gauss"
+              ? saved.m
+              : isGaussText(saved.b)
+                ? "gauss"
+                : "braid";
+          setInputMode(notation);
+          applyText(saved.b, notation);
+        }
         if (saved.o)
           setOptions((prev) => {
             const next = { ...prev, ...saved.o, showPresets: false };
@@ -272,7 +314,7 @@ export default function App() {
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [onBraidChange]);
+  }, [applyText]);
 
   return (
     <>
@@ -288,9 +330,11 @@ export default function App() {
         knot={knot}
         source={source}
         wordStale={wordStale}
+        inputMode={inputMode}
         options={options}
         setOption={setOption}
         onBraidChange={onBraidChange}
+        onToggleNotation={onToggleNotation}
         onPreset={onPreset}
         onDraw={onDraw}
         onFlip={onFlip}

@@ -258,6 +258,15 @@ input {
   line-height: 1.7;
   white-space: nowrap;
 }
+button.braid-label {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+button.braid-label:hover {
+  color: #fffffff2;
+}
 .braid-main {
   display: flex;
   flex-direction: column;
@@ -291,6 +300,13 @@ input {
 }
 .formula.invalid input:focus {
   outline: 2px solid #ff3b3b;
+}
+.braid-mode {
+  font-size: 0.7em;
+  margin-top: 0.15em;
+  color: #ffffff59;
+  white-space: nowrap;
+  text-align: left;
 }
 .braid-status {
   font-size: 0.8em;
