@@ -1239,7 +1239,8 @@ export const katlasKnots = [
     id: "10_25",
     name: "10₂₅",
     crossings: 10,
-    gauss: null,
+    gauss:
+      "-1, 4, -3, 1, -2, 6, -8, 9, -7, 10, -5, 3, -4, 2, -10, 8, -9, 7, -6, 5",
     braid: "-1 -1 -1 -1 -2 1 -2 -2 3 -2 3",
     det: 65,
     signature: -4,

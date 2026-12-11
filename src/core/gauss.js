@@ -38,6 +38,9 @@
 const TAU = Math.PI * 2;
 // Crossing angle between the two strands at a crossing.
 const CROSSING_ANGLE = Math.PI / 2;
+// Static routing tries a few spreads: a wider crossing angle sometimes
+// clears a tight neighbourhood the right-angle default cannot.
+const SEED_ANGLES = [CROSSING_ANGLE, 1.2, 2.0];
 // Hard cap: the rotation search is exponential in the crossing count.
 const MAX_CROSSINGS = 16;
 
@@ -633,16 +636,35 @@ function neighbourSets(G) {
   return nb.map((s) => [...s]);
 }
 
+// Vertices sharing a whole neighbour set — twins — converge onto one
+// harmonic fixed point, so their graphs need the repulsion seeds. The check
+// is one pass over the neighbour sets; graphs without twins pay nothing.
+function hasTwins(G) {
+  const nb = neighbourSets(G);
+  for (let a = 0; a < nb.length; a++)
+    for (let b = a + 1; b < nb.length; b++)
+      if (
+        nb[a].length === nb[b].length &&
+        nb[a].every((x) => nb[b].includes(x))
+      )
+        return true;
+  return false;
+}
+
 // Tutte (harmonic barycentric) seed for a rotation system: the vertex cycle
 // of one face is placed on a circle (dirn picks its orientation) and every
 // other vertex is pulled to the mean of its neighbours until the harmonic
 // equations settle. For a 3-connected projection graph this is exactly the
 // chosen planar embedding (Tutte's theorem), so routing the arcs on it
 // usually stays crossing-free without any force pass. Twins — vertices
-// with the same neighbour set, which digon faces create — converge onto one
-// point; they are separated perpendicular to their shared neighbour axis
-// so their arcs stay distinguishable.
-function tutteInit(G, rot, boundary, dirn, rnd) {
+// with the same neighbour set, which digon faces and shared-crossing link
+// graphs create — share one harmonic fixed point and would converge onto
+// each other; a caller that passes repK > 0 adds a short-range push inside
+// the solve that keeps close vertices apart, and the post-solve separation
+// below is the backstop for any pair that still lands on top of each other.
+// The default (repK = 0) is the plain harmonic seed every healthy graph
+// gets.
+function tutteInit(G, rot, boundary, dirn, rnd, repK = 0) {
   const nb = neighbourSets(G);
   const cycle = faceCycle(G, boundary);
   const cycleSet = new Set(cycle);
@@ -666,6 +688,25 @@ function tutteInit(G, rot, boundary, dirn, rnd) {
       }
       cx /= nb[v].length;
       cy /= nb[v].length;
+      // Optional short-range repulsion inside the solve: twins — vertices
+      // with the same neighbour set, which multi-edge-heavy link graphs are
+      // full of — share one harmonic fixed point and would converge onto
+      // each other, leaving their arcs to overlap. The push keeps close
+      // vertices apart; callers that need the plain harmonic seed leave it
+      // off so healthy graphs are untouched.
+      if (repK > 0)
+        for (let u = 0; u < n; u++) {
+          if (u === v) continue;
+          const dx = pos[v][0] - pos[u][0];
+          const dy = pos[v][1] - pos[u][1];
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 0.25 && d2 > 1e-12) {
+            const d = Math.sqrt(d2);
+            const f = repK * (0.5 - d);
+            cx += (dx / d) * f;
+            cy += (dy / d) * f;
+          }
+        }
       maxD = Math.max(maxD, Math.hypot(cx - pos[v][0], cy - pos[v][1]));
       pos[v] = [cx, cy];
     }
@@ -1017,14 +1058,43 @@ export function gaussToDiagram(comps, name = "Gauss code") {
       return seen.size === n;
     })();
 
+    // Twins converge the plain harmonic solve onto collapsed seeds. The
+    // force and circle paths cannot rescue a collapsed seed — across both
+    // tables, every twin graph that lays out does so on the static path,
+    // and every twin graph that fails needs the repulsion seeds — so for
+    // connected twin graphs the repulsion search runs right after the
+    // static one instead of last.
+    const tangled = connected && hasTwins(G);
+
+    // Repulsion-augmented seed search: re-solve each face with the
+    // short-range push inside the solve, retry the static route, then a
+    // force relax from the same seeds. Deterministic: running it twice
+    // would repeat the same work, so callers run it at most once.
+    const tryRepulsionSeeds = () => {
+      outerR: for (const rot of rots) {
+        const faces = [...rot.faces].sort((a, b) => b.length - a.length);
+        for (let fi = 0; fi < faces.length; fi++)
+          for (const dirn of [1, -1]) {
+            const rnd = makeRng(fi * 2 + (dirn > 0 ? 0 : 1) + 1);
+            const pos = tutteInit(G, rot, faces[fi], dirn, rnd, 1);
+            if (!crossingsApart(pos)) continue;
+            for (const angle of SEED_ANGLES)
+              if (accept(seedLayout(G, rot.eps, pos, angle), rot)) break outerR;
+          }
+        for (let fi = 0; fi < Math.min(6, faces.length); fi++)
+          for (const dirn of [1, -1]) {
+            const rnd = makeRng(fi * 2 + (dirn > 0 ? 1 : 2));
+            const pos = tutteInit(G, rot, faces[fi], dirn, rnd, 1);
+            const seed = fi * 2 + (dirn > 0 ? 1 : 2);
+            if (accept(layout(G, rot.eps, seed, null, pos), rot)) break outerR;
+          }
+      }
+    };
+
     if (connected) {
       // Fast path: Tutte-seed each rotation, in preference order, from its
       // faces (largest first) in both orientations, and route the arcs
-      // without any force pass — milliseconds for standard tables. The
-      // crossing angle between the strands varies per try: a wider spread
-      // sometimes clears a tight neighbourhood the right-angle default
-      // cannot.
-      const SEED_ANGLES = [CROSSING_ANGLE, 1.2, 2.0];
+      // without any force pass — milliseconds for standard tables.
       outer: for (const rot of rots) {
         const faces = [...rot.faces].sort((a, b) => b.length - a.length);
         for (let fi = 0; fi < faces.length; fi++)
@@ -1038,6 +1108,9 @@ export function gaussToDiagram(comps, name = "Gauss code") {
               if (accept(seedLayout(G, rot.eps, pos, angle), rot)) break outer;
           }
       }
+      // Twin graphs: repulsion seeds next — the force and circle paths
+      // below cannot clear a collapsed seed.
+      if (!L && tangled) tryRepulsionSeeds();
       // Second path: force-relax from the same Tutte seeds. The repulsion
       // untangles seeds the static routing cannot.
       if (!L)
@@ -1070,6 +1143,11 @@ export function gaussToDiagram(comps, name = "Gauss code") {
         }
       }
     }
+    // Repulsion seeds as the very last resort — for graphs without twins
+    // (degree-2-vertex cases and anything else the Tutte family misses).
+    // Twin graphs already ran this search above; it is deterministic, so
+    // repeating it would only repeat the failure.
+    if (!L && !tangled) tryRepulsionSeeds();
     if (!L) throw new Error("Could not lay out this Gauss code in the plane");
     const rot = chosen;
     const { polys, pointIndexOf: visitPointIndex } = built;
