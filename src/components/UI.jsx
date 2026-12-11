@@ -38,6 +38,20 @@ const SHADING_MODES = [
   "pbr",
 ];
 const PROJECTIONS = ["perspective", "orthographic"];
+// Which lighting uniforms each shader branch actually reads (see
+// src/gl/shaders.js); controls for the rest are hidden instead of shown
+// dead. ADS feeds its PBR-style specular term, so every knob applies, and
+// cel shares that path with a stepped light. PBR replaces the Blinn-Phong
+// highlight with GGX, where roughness — not shininess — sets the lobe.
+const LIGHTING_USE = {
+  ads: ["ambient", "specular", "shininess", "metalness", "roughness"],
+  cel: ["ambient", "specular", "shininess", "metalness", "roughness"],
+  gouraud: ["ambient"],
+  unlit: [],
+  normal: [],
+  glass: ["specular", "shininess"],
+  pbr: ["ambient", "specular", "metalness", "roughness"],
+};
 
 export default function UI({
   braidText,
@@ -71,6 +85,15 @@ export default function UI({
   const detailed = density === "advanced" || density === "full";
   const visible = density !== "empty";
   const diagramVisible = showDiagram && visible;
+  // Dependent controls follow the options that decide whether they do
+  // anything: lighting knobs track the shading mode's shader, the wave
+  // knobs only shape a moving string, and the bloom knobs (Exposure
+  // included — the renderer only feeds it in the bloom composite pass)
+  // need bloom on. Hidden values stay in the options, so switching back
+  // restores them.
+  const lighting = LIGHTING_USE[options.shading] ?? LIGHTING_USE.ads;
+  const usesLight = (key) => lighting.includes(key);
+  const animating = (options.liftAnim ?? 0) > 0;
   const [showProps, setShowProps] = useState(false);
   // Braided closures can fuse strands into fewer loops; say so when the
   // component count differs from the strand count.
@@ -295,22 +318,26 @@ export default function UI({
                     max={5}
                     onChange={(v) => setOption("liftAnim", v)}
                   />
-                  <NumberControl
-                    label="Wave Scale"
-                    value={options.liftSpeed ?? 0.5}
-                    step={0.05}
-                    min={0}
-                    max={3.5}
-                    onChange={(v) => setOption("liftSpeed", v)}
-                  />
-                  <NumberControl
-                    label="Lift Chaos"
-                    value={options.liftChaos || 0.1}
-                    step={0.05}
-                    min={0}
-                    max={1}
-                    onChange={(v) => setOption("liftChaos", v)}
-                  />
+                  {animating ? (
+                    <>
+                      <NumberControl
+                        label="Wave Scale"
+                        value={options.liftSpeed ?? 0.5}
+                        step={0.05}
+                        min={0}
+                        max={3.5}
+                        onChange={(v) => setOption("liftSpeed", v)}
+                      />
+                      <NumberControl
+                        label="Lift Chaos"
+                        value={options.liftChaos || 0.1}
+                        step={0.05}
+                        min={0}
+                        max={1}
+                        onChange={(v) => setOption("liftChaos", v)}
+                      />
+                    </>
+                  ) : null}
                 </div>
               </>
             ) : null}
@@ -319,46 +346,56 @@ export default function UI({
             <aside className="controls-side">
               <div className="control-cluster">
                 <span className="cluster-label">LIGHT</span>
-                <NumberControl
-                  label="Ambient"
-                  value={options.ambient}
-                  step={0.05}
-                  min={0}
-                  max={1}
-                  onChange={(v) => setOption("ambient", v)}
-                />
-                <NumberControl
-                  label="Specular"
-                  value={options.specular}
-                  step={0.05}
-                  min={0}
-                  max={1.5}
-                  onChange={(v) => setOption("specular", v)}
-                />
-                <NumberControl
-                  label="Shininess"
-                  value={options.shininess}
-                  step={1}
-                  min={1}
-                  max={128}
-                  onChange={(v) => setOption("shininess", v)}
-                />
-                <NumberControl
-                  label="Metalness"
-                  value={options.metalness ?? 0}
-                  step={0.05}
-                  min={0}
-                  max={1}
-                  onChange={(v) => setOption("metalness", v)}
-                />
-                <NumberControl
-                  label="Roughness"
-                  value={options.roughness ?? 0.85}
-                  step={0.05}
-                  min={0.05}
-                  max={1}
-                  onChange={(v) => setOption("roughness", v)}
-                />
+                {usesLight("ambient") ? (
+                  <NumberControl
+                    label="Ambient"
+                    value={options.ambient}
+                    step={0.05}
+                    min={0}
+                    max={1}
+                    onChange={(v) => setOption("ambient", v)}
+                  />
+                ) : null}
+                {usesLight("specular") ? (
+                  <NumberControl
+                    label="Specular"
+                    value={options.specular}
+                    step={0.05}
+                    min={0}
+                    max={1.5}
+                    onChange={(v) => setOption("specular", v)}
+                  />
+                ) : null}
+                {usesLight("shininess") ? (
+                  <NumberControl
+                    label="Shininess"
+                    value={options.shininess}
+                    step={1}
+                    min={1}
+                    max={128}
+                    onChange={(v) => setOption("shininess", v)}
+                  />
+                ) : null}
+                {usesLight("metalness") ? (
+                  <NumberControl
+                    label="Metalness"
+                    value={options.metalness ?? 0}
+                    step={0.05}
+                    min={0}
+                    max={1}
+                    onChange={(v) => setOption("metalness", v)}
+                  />
+                ) : null}
+                {usesLight("roughness") ? (
+                  <NumberControl
+                    label="Roughness"
+                    value={options.roughness ?? 0.85}
+                    step={0.05}
+                    min={0.05}
+                    max={1}
+                    onChange={(v) => setOption("roughness", v)}
+                  />
+                ) : null}
                 <Boolean
                   label="Wireframe"
                   name="wireframe"
@@ -374,38 +411,42 @@ export default function UI({
                   value={options.bloom}
                   onChange={setOption}
                 />
-                <NumberControl
-                  label="Strength"
-                  value={options.glowStrength ?? 1}
-                  step={0.1}
-                  min={0}
-                  max={3}
-                  onChange={(v) => setOption("glowStrength", v)}
-                />
-                <NumberControl
-                  label="Threshold"
-                  value={options.glowThreshold ?? 0.8}
-                  step={0.05}
-                  min={0}
-                  max={2}
-                  onChange={(v) => setOption("glowThreshold", v)}
-                />
-                <NumberControl
-                  label="Blur"
-                  value={options.glowBlur ?? 2}
-                  step={0.5}
-                  min={0}
-                  max={8}
-                  onChange={(v) => setOption("glowBlur", v)}
-                />
-                <NumberControl
-                  label="Exposure"
-                  value={options.exposure ?? 1}
-                  step={0.05}
-                  min={0.2}
-                  max={3}
-                  onChange={(v) => setOption("exposure", v)}
-                />
+                {options.bloom ? (
+                  <>
+                    <NumberControl
+                      label="Strength"
+                      value={options.glowStrength ?? 1}
+                      step={0.1}
+                      min={0}
+                      max={3}
+                      onChange={(v) => setOption("glowStrength", v)}
+                    />
+                    <NumberControl
+                      label="Threshold"
+                      value={options.glowThreshold ?? 0.8}
+                      step={0.05}
+                      min={0}
+                      max={2}
+                      onChange={(v) => setOption("glowThreshold", v)}
+                    />
+                    <NumberControl
+                      label="Blur"
+                      value={options.glowBlur ?? 2}
+                      step={0.5}
+                      min={0}
+                      max={8}
+                      onChange={(v) => setOption("glowBlur", v)}
+                    />
+                    <NumberControl
+                      label="Exposure"
+                      value={options.exposure ?? 1}
+                      step={0.05}
+                      min={0.2}
+                      max={3}
+                      onChange={(v) => setOption("exposure", v)}
+                    />
+                  </>
+                ) : null}
               </div>
             </aside>
           ) : null}
