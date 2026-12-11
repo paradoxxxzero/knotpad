@@ -125,7 +125,7 @@ export default function UI({
         onPreset={onPreset}
         onClose={() => setOption("showPresets", false)}
         color={color}
-        quandle={options.quandle ?? "R3"}
+        quandle={options.quandle ?? "auto"}
       />
       <Properties
         open={showProps}
@@ -252,7 +252,7 @@ export default function UI({
                   {options.colorBy === "quandle" ? (
                     <Select
                       label="Quandle"
-                      value={options.quandle ?? "R3"}
+                      value={options.quandle ?? "auto"}
                       options={quandleOptions()}
                       onChange={(v) => setOption("quandle", v)}
                     />

@@ -13,7 +13,9 @@
 //     including mirror pairs and gauss-vs-braid pipelines,
 //  7. findQuandleColoring: validity, constant-only detection, timing,
 //  8. linearColoringCount against brute force on random integer matrices,
-//  9. colorCurves in quandle mode: shape, alignment, RGB range.
+//  9. colorCurves in quandle mode: shape, alignment, RGB range,
+//  10. auto quandle selection: per-knot resolution, fallback and the
+//     "auto" quandleId mode of colorCurves.
 //
 // Usage: node scratch/verify-quandles.mjs
 
@@ -30,8 +32,10 @@ import {
   QUANDLES,
   groupTables,
   quandleColoringStats,
+  quandleOptions,
   findQuandleColoring,
   linearColoringCount,
+  autoQuandleId,
 } from "../src/core/quandle.js";
 import {
   colorCurves,
@@ -560,6 +564,64 @@ const bruteForceCount = (roles, q) => {
   check(
     "colorCurves quandle mode on the crossing-less unknot",
     Array.isArray(unk) && unk.length === 1 && unk[0].length > 0,
+  );
+}
+
+// ------------------------------------------------- 10. auto quandle pick
+
+{
+  // The rule: the first built-in in list order that colors the diagram
+  // non-trivially. Trefoil -> R3; figure-eight -> R5, since its R3 and R4
+  // colorings are constant-only (det 5) and R5 has 25.
+  const trefoil = diagramOf(findPreset("Trefoil"));
+  const fig8 = diagramOf(findPreset("Figure-eight"));
+  check("autoQuandleId: trefoil picks R3", autoQuandleId(trefoil) === "R3");
+  check("autoQuandleId: figure-eight picks R5", autoQuandleId(fig8) === "R5");
+  check(
+    "autoQuandleId: deterministic across fresh diagrams",
+    autoQuandleId(diagramOf(findPreset("Trefoil"))) ===
+      autoQuandleId(diagramOf(findPreset("Trefoil"))),
+  );
+  // Knots nothing in the built-in set colors fall back to R3: the unknot,
+  // and determinant-1 T(5,3), whose Fox, S3, D4 and Q8 colorings are all
+  // constant (its S3 total of 6 was cross-checked against an independent
+  // arc-by-arc enumeration).
+  check(
+    "autoQuandleId: unknot falls back to R3",
+    autoQuandleId(unknotDiagram) === "R3",
+  );
+  check(
+    "autoQuandleId: T(5,3) (no non-constant built-in coloring) falls back to R3",
+    autoQuandleId(diagramOf(findPreset("T(5,3)"))) === "R3",
+  );
+  // The picker offers "auto" first, then every built-in in list order.
+  const opts = quandleOptions();
+  check(
+    "quandleOptions: auto first, then every built-in",
+    opts[0].value === "auto" &&
+      opts.length === QUANDLES.length + 1 &&
+      opts.slice(1).every((o, i) => o.value === QUANDLES[i].id),
+  );
+  // colorCurves resolves "auto" per diagram: same colors as the explicit
+  // pick, and the same as passing no quandleId at all (the default).
+  const autoT = colorCurves(trefoil, {
+    colorBy: "quandle",
+    quandleId: "auto",
+  });
+  const r3T = colorCurves(trefoil, { colorBy: "quandle", quandleId: "R3" });
+  check(
+    "colorCurves: auto matches the explicit quandle on the trefoil",
+    JSON.stringify(autoT) === JSON.stringify(r3T),
+  );
+  const autoF = colorCurves(fig8, { colorBy: "quandle", quandleId: "auto" });
+  const r5F = colorCurves(fig8, { colorBy: "quandle", quandleId: "R5" });
+  check(
+    "colorCurves: auto matches the explicit quandle on the figure-eight",
+    JSON.stringify(autoF) === JSON.stringify(r5F),
+  );
+  check(
+    "colorCurves: default quandleId is auto",
+    JSON.stringify(colorCurves(fig8)) === JSON.stringify(autoF),
   );
 }
 

@@ -1,6 +1,6 @@
 import { arcLengths, resampleClosed } from "./geometry.js";
 import { diagramArcs } from "./arcs.js";
-import { findQuandleColoring, quandle } from "./quandle.js";
+import { autoQuandleId, findQuandleColoring, quandle } from "./quandle.js";
 
 // Same Gaussian width as the lift field in core/lift.js, so colors trace
 // exactly the same neighborhood around a crossing as the 3D lift does.
@@ -81,7 +81,8 @@ export const quandlePaletteColor = (color, value) => {
  *
  * @param {object} diagram knot diagram (components + crossings)
  * @param {{colorBy?: string, color?: number[], sampleStep?: number,
- *   quandleId?: string}} options
+ *   quandleId?: string}} options quandleId is a built-in id, or "auto"
+ *   (default): the first built-in that colors this diagram non-trivially.
  * @returns {number[][][]|null} per-curve arrays of [r,g,b] per point, or null
  */
 export function colorCurves(
@@ -90,7 +91,7 @@ export function colorCurves(
     colorBy = "quandle",
     color = [0.35, 0.72, 1.0],
     sampleStep = 0.1,
-    quandleId = "R3",
+    quandleId = "auto",
   } = {},
 ) {
   const [baseHue, baseSat, baseVal] = rgbToHsv(...color);
@@ -104,7 +105,11 @@ export function colorCurves(
   let quandleColors = null;
   let quandlePalette = null;
   if (colorBy === "quandle") {
-    const q = quandle(quandleId);
+    // "auto" resolves per diagram, so library thumbnails color each knot with
+    // the quandle that distinguishes it rather than the current knot's.
+    const q = quandle(
+      quandleId === "auto" ? autoQuandleId(diagram) : quandleId,
+    );
     const found = q ? findQuandleColoring(diagram, q) : null;
     if (!found || (!found.colors && !found.constantOnly)) return null;
     quandleColors = found.colors;

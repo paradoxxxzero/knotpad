@@ -135,8 +135,13 @@ export const QUANDLES = [
 
 const byId = new Map(QUANDLES.map((q) => [q.id, q]));
 export const quandle = (id) => byId.get(id);
-export const quandleOptions = () =>
-  QUANDLES.map((q) => ({ value: q.id, label: q.name }));
+// The picker's options: "auto" first — the app colors with the quandle
+// autoQuandleId picks for the current knot — then every built-in as a manual
+// override.
+export const quandleOptions = () => [
+  { value: "auto", label: "Auto" },
+  ...QUANDLES.map((q) => ({ value: q.id, label: q.name })),
+];
 
 // The relation matrix of a diagram for a linear quandle: one row per crossing
 // with the lin coefficients on the in, over and out arc columns, so the
@@ -458,3 +463,17 @@ const searchQuandleColoring = (diagram, q) => {
     note: "too many colorings to enumerate",
   };
 };
+
+// The quandle the app colors with while the picker is on "auto": the first
+// built-in, in list order, that admits a non-constant coloring of the
+// diagram — the smallest structure that distinguishes the knot. The trefoil
+// lands on R₃, the figure-eight on R₅ (its R₃ and R₄ colorings are all
+// constant). Knots nothing in the built-in set colors — the unknot, and
+// determinant-1 knots like T(5,3), whose Fox, S₃, D₄ and Q₈ colorings are
+// all constant — fall back to R₃, which then renders in the picked color.
+// Lookup results are cached per diagram, so resolving repeatedly is cheap.
+export function autoQuandleId(diagram) {
+  for (const q of QUANDLES)
+    if (findQuandleColoring(diagram, q).colors) return q.id;
+  return "R3";
+}

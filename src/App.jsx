@@ -29,7 +29,7 @@ const DEFAULT_OPTIONS = {
   radius: 0.09,
   color: [0.35, 0.72, 1.0],
   colorBy: "quandle",
-  quandle: "R3",
+  quandle: "auto",
   ambiance: "neon",
   shading: "ads",
   projection: "perspective",
