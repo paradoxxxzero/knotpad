@@ -69,6 +69,11 @@ export function createRenderer(canvas) {
   const blurProg = createProgram(gl, extractVs, blurFs);
   const compFs = compile(gl, gl.FRAGMENT_SHADER, compositeSource);
   const compProg = createProgram(gl, extractVs, compFs);
+  // The shaders are free once every program using them is linked.
+  gl.deleteShader(extractVs);
+  gl.deleteShader(extractFs);
+  gl.deleteShader(blurFs);
+  gl.deleteShader(compFs);
 
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);

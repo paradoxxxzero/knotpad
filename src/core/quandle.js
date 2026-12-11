@@ -249,15 +249,14 @@ export function linearColoringCount(matrix, n) {
 }
 
 // DFS over arc colorings with constraint propagation. At a crossing, any two
-// of the three arc colors determine the third: right multiplication is a
-// bijection, so the missing one is solved through the inverse permutation of
-// the over arc's (or the in arc's) right translation. Branches pick the
-// most-referenced unknown arc, which propagates furthest per guess.
+// of the three arc colors determine the third when the needed translation is
+// a bijection (see invRight/invRow below); otherwise the missing arc is left
+// to branching. Branches pick the most-referenced unknown arc, which
+// propagates furthest per guess.
 //
-// stopOnNonConstant halts at the first leaf whose colors are not all equal;
-// otherwise every coloring is collected. Returns the colorings found (or the
-// single one), whether the search space was exhausted, and whether any
-// non-constant coloring exists.
+// stopOnNonConstant halts at the first leaf whose colors are not all equal.
+// Returns the first non-constant coloring found (or null), the number of
+// colorings collected, and whether the search space was exhausted.
 const searchColorings = (roles, q, budget, stopOnNonConstant) => {
   const { arcs, crossings } = roles;
   const a = arcs.length;
@@ -434,8 +433,12 @@ const searchQuandleColoring = (diagram, q) => {
   if (!roles)
     return { colors: null, constantOnly: false, note: "degenerate diagram" };
   if (!roles.crossings.length) {
+    // No crossings: every arc is free. A single arc admits only the constant
+    // colorings; several admit non-constant ones (arc 0 differs from rest).
+    if (roles.arcs.length < 2)
+      return { colors: null, constantOnly: true, note: null };
     const colors = new Array(roles.arcs.length).fill(0);
-    if (colors.length > 1) colors[0] = 1;
+    colors[0] = 1;
     return { colors, constantOnly: false, note: null };
   }
   // Linear quandles know their exact count: total === order means every

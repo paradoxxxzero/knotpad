@@ -6,7 +6,7 @@ import {
   sub2,
 } from "./geometry.js";
 
-export function tangentAt(points, arcs, arc) {
+function tangentAt(points, arcs, arc) {
   const total = arcs.at(-1);
   const target = ((arc % total) + total) % total;
   let seg = 0;
@@ -74,7 +74,7 @@ export function closingBridge(points) {
 }
 
 /** The stroke closed into a full loop, bridging the end back to the start. */
-export function closeStroke(points) {
+function closeStroke(points) {
   const bridge = closingBridge(points);
   return bridge ? [...points, ...bridge] : points;
 }

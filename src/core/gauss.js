@@ -474,9 +474,11 @@ function layout(G, eps, seed, warm = null, initPos = null) {
     fromHe: `${ei}:out`,
     toHe: `${ei}:in`,
   }));
-  let s = seed * 2654435761;
+  // Math.imul keeps the LCG multiply in exact 32-bit range — a plain *
+  // overflows 2^53 and the rounding would erase the low bits.
+  let s = Math.imul(seed, 2654435761);
   const rnd = () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
     return s / 0x7fffffff;
   };
   // Per-seed crossing angle (see baseOffsets): variety helps tangled codes.
@@ -639,9 +641,9 @@ function layout(G, eps, seed, warm = null, initPos = null) {
 
 // Deterministic RNG for the seeded search phases (same generator as layout).
 function makeRng(seed) {
-  let s = seed * 2654435761;
+  let s = Math.imul(seed, 2654435761);
   return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
     return s / 0x7fffffff;
   };
 }

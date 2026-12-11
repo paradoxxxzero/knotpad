@@ -73,23 +73,26 @@ export function parseBraid(raw) {
   };
 
   // Reads an optional exponent after an index. Returns [sign, status].
-  // status: 'none' | 'done' | 'incomplete' | 'invalid'
+  // status: 'none' | 'done' | 'incomplete' | 'invalid' | 'exponent'
   const readExponent = (sigmaForm) => {
     if (i >= n) return [1, "none"];
     if (input[i] === "'") {
       i++;
       return [-1, "done"];
     }
-    if (input[i] !== "^" && input[i] !== "⁻" && input[i] !== "-") {
+    if (input[i] !== "^" && input[i] !== "-") {
       return [1, "none"];
     }
     // In "1 -2" the minus starts the next token; in "σ1⁻¹" it is the exponent.
     if (!sigmaForm && input[i] === "-" && i + 1 < n && isDigit(input[i + 1])) {
       return [1, "none"];
     }
-    i++; // consume ^ or ⁻ or -
+    const opener = input[i];
+    i++; // consume ^ or -
     if (i < n && input[i] === "{") i++;
-    let sign = 1;
+    // "σ2⁻¹" normalizes to "σ2-1": in sigma form the bare minus is the
+    // inverse sign itself, not an exponent opener waiting for one.
+    let sign = opener === "-" && sigmaForm ? -1 : 1;
     if (i < n && (input[i] === "-" || input[i] === "+")) {
       sign = input[i] === "-" ? -1 : 1;
       i++;
@@ -98,7 +101,11 @@ export function parseBraid(raw) {
     const digits = readDigits();
     if (digits === null) return [sign, "invalid"];
     if (i < n && input[i] === "}") i++;
-    return [sign * (Number(digits) === 1 ? 1 : -1), "done"];
+    // A token is one generator with a sign, so only ±1 exponents mean
+    // anything: σ1² would have to repeat the generator. Reject it rather
+    // than silently misread it (as the inverse, or the generator itself).
+    if (Number(digits) !== 1) return [sign, "exponent"];
+    return [sign, "done"];
   };
 
   while (true) {
@@ -119,6 +126,10 @@ export function parseBraid(raw) {
       if (status === "incomplete")
         return incomplete("Need the exponent after ^");
       if (status === "invalid") return invalid("Invalid exponent");
+      if (status === "exponent")
+        return invalid(
+          "Only exponents ±1 — repeat the generator for higher powers",
+        );
       const index = Number(digits);
       if (index < 1) return invalid("Generator indices start at 1");
       tokens.push({ index, sign });
@@ -140,6 +151,10 @@ export function parseBraid(raw) {
       if (status === "incomplete")
         return incomplete("Need the exponent after ^");
       if (status === "invalid") return invalid("Invalid exponent");
+      if (status === "exponent")
+        return invalid(
+          "Only exponents ±1 — repeat the generator for higher powers",
+        );
       const index = Number(digits);
       if (index < 1) return invalid("Generator indices start at 1");
       tokens.push({ index, sign: sign * expSign });

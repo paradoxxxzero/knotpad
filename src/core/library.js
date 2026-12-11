@@ -411,4 +411,3 @@ export const presets = [
   ...torusPresets,
   ...linkPresets,
 ].sort((a, b) => sectionRank.get(a.group) - sectionRank.get(b.group));
-export const groups = [...new Set(presets.map((p) => p.group))];

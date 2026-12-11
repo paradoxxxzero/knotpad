@@ -504,8 +504,6 @@ function isAlternating(diagram) {
   return true;
 }
 
-export { isAlternating };
-
 /**
  * All invariants of a diagram, computed from its planar geometry.
  *

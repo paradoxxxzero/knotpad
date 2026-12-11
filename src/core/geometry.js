@@ -1,9 +1,7 @@
 // Small 2D/3D geometry helpers. No dependencies.
 
 export const sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]];
-export const add2 = (a, b) => [a[0] + b[0], a[1] + b[1]];
-export const scale2 = (a, s) => [a[0] * s, a[1] * s];
-export const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 
