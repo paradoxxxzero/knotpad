@@ -41,8 +41,13 @@ const CROSSING_ANGLE = Math.PI / 2;
 // Static routing tries a few spreads: a wider crossing angle sometimes
 // clears a tight neighbourhood the right-angle default cannot.
 const SEED_ANGLES = [CROSSING_ANGLE, 1.2, 2.0];
-// Hard cap: the rotation search is exponential in the crossing count.
+// Default cap for typed input: the rotation search is exponential in the
+// crossing count below the uniform-first threshold. Trusted table codes
+// (library presets, import scripts) parse with a larger maxCrossings option.
 const MAX_CROSSINGS = 16;
+// Cap for the imported tables: trusted data may run past the typed-input
+// cap — the torus knot table reaches 36 crossings.
+export const TABLE_MAX_CROSSINGS = 48;
 
 // ---------------------------------------------------------------- parsing
 
@@ -77,8 +82,10 @@ const invalid = (error) => ({
  * that is merely missing a visit reports as incomplete — appending crossings
  * can still fix it — while everything definitely wrong reports as invalid.
  * @param {string} raw
+ * @param {{maxCrossings?: number}} [opts] trusted callers may raise the
+ *   crossing cap above the typed-input default
  */
-export function parseGauss(raw) {
+export function parseGauss(raw, opts = {}) {
   const text = String(raw ?? "")
     .trim()
     .replace(/[[\]]/g, "")
@@ -162,10 +169,9 @@ export function parseGauss(raw) {
       ? incomplete(problem.message)
       : invalid(problem.message);
 
-  if (renumber.size > MAX_CROSSINGS)
-    return invalid(
-      `Too many crossings (max ${MAX_CROSSINGS}) for a Gauss code`,
-    );
+  const maxCrossings = opts.maxCrossings ?? MAX_CROSSINGS;
+  if (renumber.size > maxCrossings)
+    return invalid(`Too many crossings (max ${maxCrossings}) for a Gauss code`);
 
   // The code must admit a planar smooth-strand embedding: enumerate the
   // rotation assignments (exponential, but capped by MAX_CROSSINGS) and
@@ -407,9 +413,36 @@ function orderFor(vertex, eps) {
 // trefoil code then realizes as the right-handed trefoil), then masks
 // scanning downward. A Gauss code cannot determine handedness, so mirror
 // realizations are equally valid — callers may try several.
+//
+// The mask scan is 2^n, and its 1 << n shift wraps past 30 crossings.
+// Beyond the sizes any shipped table reaches (the links go to 11), the
+// search therefore tries the two uniform rotations first — the torus
+// table's codes all realize under one of them — and only then sweeps the
+// remaining masks under a fixed budget. At n ≤ 16 the sweep covers the
+// whole space anyway, so those sizes only pay reordering; past it, the
+// budget caps the worst case.
+const UNIFORM_FIRST_FROM = 12;
+const SCAN_BUDGET = 1 << 16;
+
 function planarRotations(G, limit) {
   const n = G.vertices.length;
   const out = [];
+  const tryEps = (eps) => {
+    if (out.length >= limit) return;
+    const rot = planarRotation(G, eps);
+    if (rot) out.push({ eps, ...rot });
+  };
+  if (n >= UNIFORM_FIRST_FROM) {
+    tryEps(new Array(n).fill(1));
+    tryEps(new Array(n).fill(-1));
+    for (let idx = 1; idx < SCAN_BUDGET && out.length < limit; idx++) {
+      const eps = [];
+      for (let k = 0; k < n; k++)
+        eps.push(Math.floor(idx / 2 ** k) % 2 ? 1 : -1);
+      tryEps(eps);
+    }
+    return out;
+  }
   for (let mask = (1 << n) - 1; mask >= 0 && out.length < limit; mask--) {
     const eps = [];
     for (let k = 0; k < n; k++) eps.push(mask & (1 << k) ? 1 : -1);
