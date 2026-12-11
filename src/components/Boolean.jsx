@@ -28,8 +28,8 @@ export default function Boolean({ allowNull, name, label, value, onChange }) {
   }, [value, allowNull]);
 
   return (
-    <label className="number">
-      <span className="number-label">{label}</span>
+    <label className="boolean">
+      <span className="boolean-label">{label}</span>
       <input
         type="checkbox"
         ref={inputRef}

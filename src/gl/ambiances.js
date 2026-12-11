@@ -91,7 +91,7 @@ export const ambiances = {
   },
   normals: {
     label: "normals",
-    background: [1, 1, 1],
+    background: [0.2, 0.2, 0.2],
     color: [1, 1, 1],
     ambient: 1,
     specular: 0,
