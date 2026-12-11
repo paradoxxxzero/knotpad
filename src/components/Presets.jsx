@@ -16,12 +16,13 @@ import { resampleClosed } from "../core/geometry.js";
 import { colorCurves } from "../core/knotColor.js";
 import { closeIcon, searchIcon } from "./icons.jsx";
 
-// Thumbnails are reconstructed once per session and kept here: reopening
-// the library or collapsing a group never pays for the layout search again.
+// Thumbnails are reconstructed once per preset per roundness setting and
+// kept here: reopening the library or collapsing a group never pays for the
+// layout search again.
 const thumbCache = new Map();
 
-function buildThumbDiagram(preset) {
-  const key = preset.id ?? preset.braid;
+function buildThumbDiagram(preset, roundness) {
+  const key = `${preset.id ?? preset.braid}@${roundness}`;
   if (thumbCache.has(key)) return thumbCache.get(key);
   let diagram = null;
   if (preset.gauss) {
@@ -30,7 +31,7 @@ function buildThumbDiagram(preset) {
         maxCrossings: TABLE_MAX_CROSSINGS,
       });
       if (parsed.state === "ok")
-        diagram = gaussToDiagram(parsed.tokens, "thumb");
+        diagram = gaussToDiagram(parsed.tokens, "thumb", roundness);
     } catch {
       diagram = null;
     }
@@ -127,10 +128,10 @@ function thumbColoredPaths(diagram, color, quandleId) {
   return paths;
 }
 
-function Thumb({ preset, color, quandleId }) {
+function Thumb({ preset, color, quandleId, roundness }) {
   const host = useRef(null);
   const [diagram, setDiagram] = useState(
-    () => thumbCache.get(preset.id ?? preset.braid) ?? null,
+    () => thumbCache.get(`${preset.id ?? preset.braid}@${roundness}`) ?? null,
   );
   const painted = useMemo(
     () => (diagram ? thumbColoredPaths(diagram, color, quandleId) : null),
@@ -150,8 +151,8 @@ function Thumb({ preset, color, quandleId }) {
     return () => io.disconnect();
   }, [nearby]);
   useEffect(() => {
-    if (nearby) setDiagram(buildThumbDiagram(preset));
-  }, [nearby, preset]);
+    if (nearby) setDiagram(buildThumbDiagram(preset, roundness));
+  }, [nearby, preset, roundness]);
   return (
     <span className="preset-thumb" ref={host}>
       {diagram ? (
@@ -188,14 +189,19 @@ function Thumb({ preset, color, quandleId }) {
 }
 
 // One library row: thumbnail, name, formula line and detail notes.
-function PresetRow({ preset, current, onPreset, color, quandle }) {
+function PresetRow({ preset, current, onPreset, color, quandle, roundness }) {
   return (
     <button
       type="button"
       className={`preset ${current === preset.name ? "current" : ""}`}
       onClick={() => onPreset(preset)}
     >
-      <Thumb preset={preset} color={color} quandleId={quandle} />
+      <Thumb
+        preset={preset}
+        color={color}
+        quandleId={quandle}
+        roundness={roundness}
+      />
       <span className="preset-content">
         <span className="preset-name">
           {preset.name}
@@ -228,6 +234,7 @@ export default function Presets({
   onClose,
   color,
   quandle,
+  roundness,
 }) {
   const [query, setQuery] = useState("");
   const tableGroups = useMemo(
@@ -353,6 +360,7 @@ export default function Presets({
                           onPreset={onPreset}
                           color={color}
                           quandle={quandle}
+                          roundness={roundness}
                         />
                       ))}
                       {links.length ? (
@@ -372,6 +380,7 @@ export default function Presets({
                               onPreset={onPreset}
                               color={color}
                               quandle={quandle}
+                              roundness={roundness}
                             />
                           ))}
                         </>

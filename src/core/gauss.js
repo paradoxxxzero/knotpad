@@ -465,7 +465,7 @@ function pickRotation(G) {
  * Arcs are cubic Béziers leaving each vertex along the rotation's ray, so
  * strands pass smoothly through crossings.
  */
-function layout(G, eps, seed, warm = null, initPos = null) {
+function layout(G, eps, seed, warm = null, initPos = null, roundness = 1) {
   const n = G.vertices.length;
   const edges = G.edges.map((e, ei) => ({
     ei,
@@ -532,7 +532,11 @@ function layout(G, eps, seed, warm = null, initPos = null) {
   };
   // Per-seed Bézier control-length spread: different seeds route the arcs
   // with slightly different bulge, exploring different planar routings.
-  const cScale = edges.map(() => 0.28 + 0.44 * rnd());
+  // `roundness` scales the whole spread: small values route near-straight
+  // arcs (angular, squared-off outlines), large values bulge the strands
+  // into loopy sweeps. The planarity gates below still judge the actual
+  // geometry, so a roundness the code cannot take still gets rejected.
+  const cScale = edges.map(() => (0.28 + 0.44 * rnd()) * roundness);
   const arcPoints = (edge, samples) => {
     const p0 = pos[edge.u];
     const p3 = pos[edge.v];
@@ -824,7 +828,7 @@ function crossingsApart(pos) {
 // aligned once to the mean of its neighbour directions. The seed geometry
 // is already close to a planar embedding, so the arcs usually route
 // crossing-free as they are.
-function seedLayout(G, eps, pos, angle = CROSSING_ANGLE) {
+function seedLayout(G, eps, pos, angle = CROSSING_ANGLE, roundness = 1) {
   const n = G.vertices.length;
   const edges = G.edges.map((e, ei) => ({
     ei,
@@ -857,7 +861,7 @@ function seedLayout(G, eps, pos, angle = CROSSING_ANGLE) {
     }
     if (Math.hypot(sx, sy) > 0.2) theta[v.k] = Math.atan2(sy, sx);
   }
-  const cScale = 0.4;
+  const cScale = 0.4 * roundness;
   const arcPoints = (edge, samples) => {
     const p0 = pos[edge.u];
     const p3 = pos[edge.v];
@@ -1040,7 +1044,7 @@ function verifyPolys(G, L, polys) {
  * @param {Array<Array<{cross:number, sign:number}>>} comps
  * @param {string} name
  */
-export function gaussToDiagram(comps, name = "Gauss code") {
+export function gaussToDiagram(comps, name = "Gauss code", roundness = 1) {
   const problem = validateComps(comps);
   if (problem) throw new Error(problem.message);
   const G = buildGraph(comps);
@@ -1114,14 +1118,16 @@ export function gaussToDiagram(comps, name = "Gauss code") {
             const pos = tutteInit(G, rot, faces[fi], dirn, rnd, 1);
             if (!crossingsApart(pos)) continue;
             for (const angle of SEED_ANGLES)
-              if (accept(seedLayout(G, rot.eps, pos, angle), rot)) break outerR;
+              if (accept(seedLayout(G, rot.eps, pos, angle, roundness), rot))
+                break outerR;
           }
         for (let fi = 0; fi < Math.min(6, faces.length); fi++)
           for (const dirn of [1, -1]) {
             const rnd = makeRng(fi * 2 + (dirn > 0 ? 1 : 2));
             const pos = tutteInit(G, rot, faces[fi], dirn, rnd, 1);
             const seed = fi * 2 + (dirn > 0 ? 1 : 2);
-            if (accept(layout(G, rot.eps, seed, null, pos), rot)) break outerR;
+            if (accept(layout(G, rot.eps, seed, null, pos, roundness), rot))
+              break outerR;
           }
       }
     };
@@ -1140,7 +1146,8 @@ export function gaussToDiagram(comps, name = "Gauss code") {
             // seeds before paying for the routing gates.
             if (!crossingsApart(pos)) continue;
             for (const angle of SEED_ANGLES)
-              if (accept(seedLayout(G, rot.eps, pos, angle), rot)) break outer;
+              if (accept(seedLayout(G, rot.eps, pos, angle, roundness), rot))
+                break outer;
           }
       }
       // Twin graphs: repulsion seeds next — the force and circle paths
@@ -1158,7 +1165,8 @@ export function gaussToDiagram(comps, name = "Gauss code") {
               const rnd = makeRng(fi * 2 + (dirn > 0 ? 1 : 2));
               const pos = tutteInit(G, rot, faces[fi], dirn, rnd);
               const seed = fi * 2 + (dirn > 0 ? 1 : 2);
-              if (accept(layout(G, rot.eps, seed, null, pos), rot)) break outer;
+              if (accept(layout(G, rot.eps, seed, null, pos, roundness), rot))
+                break outer;
             }
         }
     }
@@ -1172,7 +1180,7 @@ export function gaussToDiagram(comps, name = "Gauss code") {
       for (const rot of rots) {
         let warm = null;
         for (let seed = 1; seed <= maxSeeds && !L; seed++) {
-          const candidate = layout(G, rot.eps, seed, warm);
+          const candidate = layout(G, rot.eps, seed, warm, null, roundness);
           if (!accept(candidate, rot))
             warm = { pos: candidate.pos.map((p) => [...p]) };
         }

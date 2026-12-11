@@ -27,6 +27,8 @@ const DEFAULT_OPTIONS = {
   mode: "view",
   height: 0.8,
   radius: 0.09,
+  roundness: 1.5,
+  liftSharp: 0.5,
   color: [0.35, 0.72, 1.0],
   colorBy: "quandle",
   quandle: "auto",
@@ -121,7 +123,7 @@ function initialState() {
   if (ok) {
     try {
       diagram = isGauss
-        ? gaussToDiagram(parsed.tokens)
+        ? gaussToDiagram(parsed.tokens, undefined, options.roundness)
         : braidToDiagram(parsed.tokens);
       source = isGauss ? "gauss" : "preset";
     } catch (e) {
@@ -184,6 +186,7 @@ export default function App() {
         waveScale: options.liftSpeed ?? 1,
         animChaos: options.liftChaos ?? 0,
         sampleStep,
+        liftSharp: options.liftSharp ?? 0.5,
       }),
     [
       knot,
@@ -191,6 +194,7 @@ export default function App() {
       animTime,
       options.liftSpeed,
       options.liftChaos,
+      options.liftSharp,
       sampleStep,
     ],
   );
@@ -244,23 +248,26 @@ export default function App() {
   // Read the text under the given notation and adopt it when valid; the
   // diagram only changes on a successful parse, so typing never blanks the
   // view.
-  const applyText = useCallback((text, notation) => {
-    setBraidText(text);
-    const parsed = parseText(text, notation);
-    if (parsed.state !== "ok") return;
-    try {
-      if (notation === "gauss") {
-        setKnot(gaussToDiagram(parsed.tokens));
-        setSource("gauss");
-      } else {
-        setKnot(braidToDiagram(parsed.tokens));
-        setSource("braid");
+  const applyText = useCallback(
+    (text, notation) => {
+      setBraidText(text);
+      const parsed = parseText(text, notation);
+      if (parsed.state !== "ok") return;
+      try {
+        if (notation === "gauss") {
+          setKnot(gaussToDiagram(parsed.tokens, undefined, options.roundness));
+          setSource("gauss");
+        } else {
+          setKnot(braidToDiagram(parsed.tokens));
+          setSource("braid");
+        }
+        setOptions((prev) => ({ ...prev, mode: "view" }));
+      } catch (e) {
+        console.warn("Could not lay out this Gauss code", e);
       }
-      setOptions((prev) => ({ ...prev, mode: "view" }));
-    } catch (e) {
-      console.warn("Could not lay out this Gauss code", e);
-    }
-  }, []);
+    },
+    [options.roundness],
+  );
 
   const onBraidChange = useCallback(
     (text) => applyText(text, inputMode),
@@ -276,36 +283,40 @@ export default function App() {
     applyText(braidText, next);
   }, [applyText, inputMode, braidText]);
 
-  const onPreset = useCallback((preset) => {
-    setOptions((prev) => ({ ...prev, showPresets: false, mode: "view" }));
-    if (preset.gauss) {
-      setBraidText(preset.gauss);
-      setInputMode("gauss");
-      try {
-        setKnot(
-          gaussToDiagram(
-            parseGauss(preset.gauss, {
-              maxCrossings: TABLE_MAX_CROSSINGS,
-            }).tokens,
-            preset.name,
-          ),
-        );
-        setSource("gauss");
-        return;
-      } catch (e) {
-        // A code the layout engine cannot place falls back to the braid.
-        console.warn("Preset Gauss code fell back to its braid word", e);
-        // Links carry no braid word: keep the code in the editor rather
-        // than drawing the empty word's circle over it.
-        if (!preset.braid) return;
+  const onPreset = useCallback(
+    (preset) => {
+      setOptions((prev) => ({ ...prev, showPresets: false, mode: "view" }));
+      if (preset.gauss) {
+        setBraidText(preset.gauss);
+        setInputMode("gauss");
+        try {
+          setKnot(
+            gaussToDiagram(
+              parseGauss(preset.gauss, {
+                maxCrossings: TABLE_MAX_CROSSINGS,
+              }).tokens,
+              preset.name,
+              options.roundness,
+            ),
+          );
+          setSource("gauss");
+          return;
+        } catch (e) {
+          // A code the layout engine cannot place falls back to the braid.
+          console.warn("Preset Gauss code fell back to its braid word", e);
+          // Links carry no braid word: keep the code in the editor rather
+          // than drawing the empty word's circle over it.
+          if (!preset.braid) return;
+        }
       }
-    }
-    setBraidText(preset.braid);
-    setInputMode("braid");
-    const tokens = parseBraid(preset.braid).tokens;
-    setKnot(braidToDiagram(tokens, preset.name));
-    setSource("preset");
-  }, []);
+      setBraidText(preset.braid);
+      setInputMode("braid");
+      const tokens = parseBraid(preset.braid).tokens;
+      setKnot(braidToDiagram(tokens, preset.name));
+      setSource("preset");
+    },
+    [options.roundness],
+  );
 
   const onDraw = useCallback((diagram) => {
     setKnot(diagram);
@@ -320,6 +331,26 @@ export default function App() {
       ),
     }));
   }, []);
+
+  // Roundness shapes the planar reconstruction itself, so a change has to
+  // rebuild the diagram, not just the lift. Only Gauss-sourced views
+  // respond: braid closures and drawn diagrams carry their own geometry.
+  // A code the layout engine cannot place at the new value keeps the
+  // previous drawing; the rebuild redraws the code as written, so manual
+  // crossing flips do not survive it. The ref skips the mount run and the
+  // re-runs caused by the other dependencies.
+  const roundnessApplied = useRef(options.roundness);
+  useEffect(() => {
+    if (roundnessApplied.current === options.roundness) return;
+    roundnessApplied.current = options.roundness;
+    if (source !== "gauss" || inputMode !== "gauss" || parse.state !== "ok")
+      return;
+    try {
+      setKnot(gaussToDiagram(parse.tokens, knot.name, options.roundness));
+    } catch (e) {
+      console.warn("Could not relayout the diagram at this roundness", e);
+    }
+  }, [options.roundness, source, inputMode, parse, knot]);
 
   useEffect(() => {
     const state = {

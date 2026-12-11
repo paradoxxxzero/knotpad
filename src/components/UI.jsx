@@ -79,6 +79,10 @@ export default function UI({
     mode,
     height,
     radius,
+    // Defaults for sessions HMR-updated before these options existed: the
+    // state object then lacks the keys, and the fields must not read NaN.
+    roundness = 1.5,
+    liftSharp = 0.5,
     color,
     showPresets,
   } = options;
@@ -156,6 +160,7 @@ export default function UI({
         onClose={() => setOption("showPresets", false)}
         color={color}
         quandle={options.quandle ?? "auto"}
+        roundness={roundness}
       />
       <Properties
         open={showProps}
@@ -493,6 +498,24 @@ export default function UI({
                   min={0.02}
                   max={0.3}
                   onChange={(v) => setOption("radius", v)}
+                />
+                {inputMode === "gauss" ? (
+                  <NumberControl
+                    label="Round"
+                    value={roundness}
+                    step={0.1}
+                    min={0.25}
+                    max={2.5}
+                    onChange={(v) => setOption("roundness", v)}
+                  />
+                ) : null}
+                <NumberControl
+                  label="Sharp"
+                  value={liftSharp}
+                  step={0.05}
+                  min={0}
+                  max={1}
+                  onChange={(v) => setOption("liftSharp", v)}
                 />
               </div>
             </div>
