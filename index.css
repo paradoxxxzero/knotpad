@@ -49,7 +49,7 @@ select {
   border: none;
   background-color: rgba(25, 25, 25);
   padding: 0.25em;
-  font-size: 1.5em;
+  max-width: 18ch;
 }
 
 select option {
@@ -212,7 +212,6 @@ input {
   display: flex;
   flex-direction: column;
   gap: 1em;
-  flex: 1;
   max-width: 280px;
   max-height: 100%;
   padding-right: 0.5em;
@@ -442,6 +441,7 @@ button.braid-label:hover {
 .swatches {
   display: flex;
   gap: 0.35em;
+  flex-wrap: wrap;
 }
 .swatch {
   width: 1.6em;
@@ -931,6 +931,9 @@ button.braid-label:hover {
   }
   .diagram-hint {
     display: none;
+  }
+  select {
+    max-width: 11ch;
   }
 }
 

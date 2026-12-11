@@ -488,7 +488,7 @@ export default function UI({
                   value={height}
                   step={0.05}
                   min={0}
-                  max={1.5}
+                  max={5}
                   onChange={(v) => setOption("height", v)}
                 />
                 <NumberControl
@@ -496,7 +496,7 @@ export default function UI({
                   value={radius}
                   step={0.01}
                   min={0.02}
-                  max={0.3}
+                  max={1}
                   onChange={(v) => setOption("radius", v)}
                 />
                 <NumberControl
@@ -504,7 +504,7 @@ export default function UI({
                   value={roundness}
                   step={0.1}
                   min={0.25}
-                  max={2.5}
+                  max={5}
                   onChange={(v) => setOption("roundness", v)}
                 />
                 <NumberControl
@@ -512,7 +512,7 @@ export default function UI({
                   value={liftSharp}
                   step={0.05}
                   min={0}
-                  max={1}
+                  max={5}
                   onChange={(v) => setOption("liftSharp", v)}
                 />
               </div>
