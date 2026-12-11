@@ -16379,7 +16379,7 @@ const Im = (f, i) => Array(i).fill(f).join(" "),
       notation: "",
       braid: "1 -2 3 -1 2 -3",
       group: "Four-strand braids",
-      note: "Alternating crossings across three generators.",
+      note: "Crossing signs alternate across three generators.",
       details: ["2 components · linking number 0"],
     },
     {
@@ -16411,8 +16411,12 @@ const Im = (f, i) => Array(i).fill(f).join(" "),
       notation: "",
       braid: "1 -2 -2 1 3 -1 -3 2",
       group: "Four-strand braids",
-      note: "A two-component tangle with eight crossings.",
-      details: ["2 components · linking number 0"],
+      note: "A two-component tangle with eight crossings that is secretly the unlink.",
+      details: [
+        "2 components · linking number 0",
+        "σ₃σ₁⁻¹σ₃⁻¹ = σ₁⁻¹ because σ₁ and σ₃ commute, collapsing the word to σ₁σ₂⁻¹.",
+        "The reduced closure is an unknot on the outer three strands beside an idle inner strand — the two-component unlink.",
+      ],
     },
   ];
 [...new Set(Sa.map((f) => f.group))];
