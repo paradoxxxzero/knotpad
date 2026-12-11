@@ -685,6 +685,44 @@ button.braid-label:hover {
   margin: 0;
   z-index: 1;
 }
+.presets-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: 100%;
+  background: #050609;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9em;
+  letter-spacing: 0.2em;
+  color: rgba(255, 255, 255, 0.5);
+  padding: 0.6em 0 0.4em 0.3em;
+  margin: 0;
+  text-align: left;
+}
+.presets-group:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+.presets-group-arrow {
+  display: inline-block;
+  width: 1em;
+  color: rgba(255, 255, 255, 0.35);
+}
+.presets-count {
+  margin-left: auto;
+  padding-right: 0.4em;
+  color: rgba(255, 255, 255, 0.3);
+  letter-spacing: 0;
+}
+.presets-source-note {
+  margin: 0.2em 0 0.6em 0.3em;
+  font-size: 0.8em;
+  color: rgba(255, 255, 255, 0.4);
+}
 .preset {
   cursor: pointer;
   width: 100%;

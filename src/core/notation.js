@@ -149,7 +149,8 @@ export function parseBraid(raw) {
     return invalid(`Unknown symbol “${c}” — use e.g. “1 -2 1 -2”`);
   }
 
-  if (!tokens.length) return incomplete("Type a braid word, e.g. 1 1 1");
+  // The empty word is the trivial braid — its closure is a plain circle —
+  // so it parses as a complete word rather than "still typing".
   return ok(tokens);
 }
 

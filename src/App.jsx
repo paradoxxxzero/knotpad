@@ -251,12 +251,24 @@ export default function App() {
   }, [applyText, inputMode, braidText]);
 
   const onPreset = useCallback((preset) => {
+    setOptions((prev) => ({ ...prev, showPresets: false, mode: "view" }));
+    if (preset.gauss) {
+      setBraidText(preset.gauss);
+      setInputMode("gauss");
+      try {
+        setKnot(gaussToDiagram(parseGauss(preset.gauss).tokens, preset.name));
+        setSource("gauss");
+        return;
+      } catch (e) {
+        // A code the layout engine cannot place falls back to the braid.
+        console.warn("Preset Gauss code fell back to its braid word", e);
+      }
+    }
     setBraidText(preset.braid);
     setInputMode("braid");
     const tokens = parseBraid(preset.braid).tokens;
     setKnot(braidToDiagram(tokens, preset.name));
     setSource("preset");
-    setOptions((prev) => ({ ...prev, showPresets: false, mode: "view" }));
   }, []);
 
   const onDraw = useCallback((diagram) => {

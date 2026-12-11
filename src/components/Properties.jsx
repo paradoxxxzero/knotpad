@@ -34,11 +34,15 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
     }
   }, [open, knot]);
   const match = useMemo(() => {
-    // A Gauss code is not a braid word — the library match only applies to
-    // the canonical braid spelling.
-    if (!open || source === "draw" || source === "gauss") return null;
+    if (!open || source === "draw") return null;
+    if (source === "gauss") {
+      // Gauss presets match on the code itself; an edited code matches
+      // nothing.
+      const text = braidText.trim();
+      return presets.find((p) => p.gauss && p.gauss === text) ?? null;
+    }
     const norm = normalizeWord(braidText);
-    if (!norm) return null;
+    if (norm === null) return null;
     return presets.find((p) => normalizeWord(p.braid) === norm) ?? null;
   }, [open, braidText, source]);
 
@@ -98,7 +102,9 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
               <h2>Diagram — computed live</h2>
               <p className="props-name">
                 {knot.name}
-                {match ? ` · library entry: ${match.name}` : ""}
+                {match && match.name !== knot.name
+                  ? ` · library entry: ${match.name}`
+                  : ""}
               </p>
               <div className="props-grid">
                 <Stat label="Components" value={stats.components} />
@@ -137,7 +143,9 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
             {match ? (
               <div className="props-section">
                 <h2>Library notes</h2>
-                <p className="preset-note props-note">{match.note}</p>
+                {match.note ? (
+                  <p className="preset-note props-note">{match.note}</p>
+                ) : null}
                 {match.details?.map((d, i) => (
                   <p key={i} className="props-detail">
                     {d}

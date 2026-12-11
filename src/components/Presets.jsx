@@ -1,14 +1,41 @@
-import { useMemo, useState } from "react";
-import { presets } from "../core/library.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { presets, katlasNote } from "../core/library.js";
 import { parseBraid } from "../core/notation.js";
+import { parseGauss, gaussToDiagram } from "../core/gauss.js";
 import { braidToDiagram } from "../core/braid.js";
 import { closeIcon, searchIcon } from "./icons.jsx";
 
-function Thumb({ braid }) {
-  const diagram = useMemo(() => {
-    const parsed = parseBraid(braid);
-    return braidToDiagram(parsed.tokens, "thumb");
-  }, [braid]);
+// Thumbnails are reconstructed once per session and kept here: reopening
+// the library or collapsing a group never pays for the layout search again.
+const thumbCache = new Map();
+
+function buildThumbDiagram(preset) {
+  const key = preset.id ?? preset.braid;
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  let diagram = null;
+  if (preset.gauss) {
+    try {
+      const parsed = parseGauss(preset.gauss);
+      if (parsed.state === "ok")
+        diagram = gaussToDiagram(parsed.tokens, "thumb");
+    } catch {
+      diagram = null;
+    }
+  }
+  if (!diagram) {
+    try {
+      // The empty word is the unknot: a plain circle.
+      const parsed = parseBraid(preset.braid);
+      diagram = braidToDiagram(parsed.tokens, "thumb");
+    } catch {
+      diagram = null;
+    }
+  }
+  thumbCache.set(key, diagram);
+  return diagram;
+}
+
+function viewBoxOf(diagram) {
   const points = diagram.components.flatMap((c) => c.points);
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
@@ -16,39 +43,82 @@ function Thumb({ braid }) {
   const maxX = Math.max(...xs) + 0.4;
   const minY = Math.min(...ys) - 0.4;
   const maxY = Math.max(...ys) + 0.4;
+  return `${minX} ${minY} ${maxX - minX} ${maxY - minY}`;
+}
+
+// Reconstruction costs a few milliseconds per knot, so a thumbnail is only
+// built once its slot scrolls near the viewport.
+function Thumb({ preset }) {
+  const host = useRef(null);
+  const [diagram, setDiagram] = useState(
+    () => thumbCache.get(preset.id ?? preset.braid) ?? null,
+  );
+  const [nearby, setNearby] = useState(false);
+  useEffect(() => {
+    const el = host.current;
+    if (!el || nearby) return undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNearby(true);
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [nearby]);
+  useEffect(() => {
+    if (nearby) setDiagram(buildThumbDiagram(preset));
+  }, [nearby, preset]);
   return (
-    <svg
-      viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
-      preserveAspectRatio="xMidYMid meet"
-    >
-      {diagram.components.map((c, i) => (
-        <path
-          key={i}
-          d={
-            c.points
-              .map((p, k) => `${k ? "L" : "M"} ${p[0]} ${p[1]}`)
-              .join(" ") + " Z"
-          }
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={0.08}
-          strokeLinejoin="round"
-        />
-      ))}
-    </svg>
+    <span className="preset-thumb" ref={host}>
+      {diagram ? (
+        <svg viewBox={viewBoxOf(diagram)} preserveAspectRatio="xMidYMid meet">
+          {diagram.components.map((c, i) => (
+            <path
+              key={i}
+              d={
+                c.points
+                  .map((p, k) => `${k ? "L" : "M"} ${p[0]} ${p[1]}`)
+                  .join(" ") + " Z"
+              }
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={0.08}
+              strokeLinejoin="round"
+            />
+          ))}
+        </svg>
+      ) : null}
+    </span>
   );
 }
 
 export default function Presets({ open, current, onPreset, onClose }) {
   const [query, setQuery] = useState("");
+  const katlasGroups = useMemo(
+    () => new Set(presets.filter((p) => p.katlas).map((p) => p.group)),
+    [],
+  );
+  // The table starts folded — 250 thumbnails would dwarf the curated picks —
+  // while a search always reveals its matches.
+  const [folded, setFolded] = useState(() => new Set(katlasGroups));
   const filtered = presets.filter((p) =>
-    `${p.name} ${p.notation} ${p.braid} ${p.note}`
+    `${p.name} ${p.notation} ${p.braid} ${p.gauss ?? ""} ${p.id ?? ""} ${p.note}`
       .toLowerCase()
       .includes(query.toLowerCase()),
   );
   const groups = [...new Set(filtered.map((p) => p.group))];
+  const isFolded = (group) => !query && folded.has(group);
+  const toggle = (group) =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
 
   if (!open) return null;
+  let katlasNoteShown = false;
   return (
     <>
       <div className="presets-overlay" onClick={onClose} />
@@ -60,7 +130,7 @@ export default function Presets({ open, current, onPreset, onClose }) {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search knots, braid words…"
+                placeholder="Search knots, braid words, Gauss codes…"
                 spellCheck={false}
               />
               <span className="presets-search-icon">{searchIcon}</span>
@@ -77,44 +147,71 @@ export default function Presets({ open, current, onPreset, onClose }) {
             </div>
           </header>
           <div className="presets-list">
-            {groups.map((group) => (
-              <div key={group}>
-                <h2>{group}</h2>
-                {filtered
-                  .filter((p) => p.group === group)
-                  .map((preset, i) => (
-                    <button
-                      type="button"
-                      key={`${group}-${i}`}
-                      className={`preset ${current === preset.name ? "current" : ""}`}
-                      onClick={() => onPreset(preset)}
-                    >
-                      <span className="preset-thumb">
-                        <Thumb braid={preset.braid} />
-                      </span>
-                      <span className="preset-content">
-                        <span className="preset-name">
-                          {preset.name}{" "}
-                          <span className="preset-notation">
-                            {preset.notation}
+            {groups.map((group) => {
+              const members = filtered.filter((p) => p.group === group);
+              const foldedGroup = isFolded(group);
+              let note = null;
+              if (!foldedGroup && !katlasNoteShown && katlasGroups.has(group)) {
+                katlasNoteShown = true;
+                note = <p className="presets-source-note">{katlasNote}</p>;
+              }
+              return (
+                <div key={group}>
+                  <button
+                    type="button"
+                    className="presets-group"
+                    aria-expanded={!foldedGroup}
+                    onClick={() => toggle(group)}
+                  >
+                    <span className="presets-group-arrow">
+                      {foldedGroup ? "▸" : "▾"}
+                    </span>
+                    {group}
+                    <span className="presets-count">{members.length}</span>
+                  </button>
+                  {note}
+                  {foldedGroup
+                    ? null
+                    : members.map((preset) => (
+                        <button
+                          type="button"
+                          key={preset.id ?? preset.name}
+                          className={`preset ${
+                            current === preset.name ? "current" : ""
+                          }`}
+                          onClick={() => onPreset(preset)}
+                        >
+                          <Thumb preset={preset} />
+                          <span className="preset-content">
+                            <span className="preset-name">
+                              {preset.name}
+                              {preset.notation ? (
+                                <span className="preset-notation">
+                                  {preset.notation}
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="preset-formula">
+                              {preset.gauss
+                                ? `G = ${preset.gauss}`
+                                : `β = ${preset.braid || "(empty)"}`}
+                            </span>
+                            {preset.note ? (
+                              <span className="preset-note">{preset.note}</span>
+                            ) : null}
+                            {preset.details?.map((d, k) => (
+                              <span key={k} className="preset-detail">
+                                {d}
+                              </span>
+                            ))}
                           </span>
-                        </span>
-                        <span className="preset-formula">
-                          β = {preset.braid || "(empty)"}
-                        </span>
-                        <span className="preset-note">{preset.note}</span>
-                        {preset.details?.map((d, k) => (
-                          <span key={k} className="preset-detail">
-                            {d}
-                          </span>
-                        ))}
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            ))}
+                        </button>
+                      ))}
+                </div>
+              );
+            })}
             {!filtered.length ? (
-              <div className="presets-empty">No matching braid words.</div>
+              <div className="presets-empty">No matching knots.</div>
             ) : null}
           </div>
         </div>

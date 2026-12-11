@@ -1,11 +1,17 @@
-// Curated starting points. Everything is a braid word so presets feed the
-// same pipeline as the live input. `details` are curated property notes
-// (invariants, equivalences) shown in the library list and the properties
-// overlay — only stated where they can be verified.
+// Starting points: hand-curated classics first, then the imported Rolfsen
+// table (src/core/katlas.js, generated from the Katlas RDF by
+// scratch/import-katlas.mjs). Everything feeds the same live pipeline: braid
+// words parse as braids, table knots reconstruct from their Gauss codes, and
+// codes the layout engine cannot place fall back to their braid word.
+// `details` are property notes (invariants, equivalences) shown in the
+// library list and the properties overlay — only stated where they can be
+// verified; the table's come straight from the database.
+
+import { katlasKnots } from "./katlas.js";
 
 const repeat = (token, count) => Array(count).fill(token).join(" ");
 
-const torusKnot = (q, notation = "") => ({
+const torusKnot = (q, notation = "", tableNote = "") => ({
   name: `T(2,${q}) torus knot`,
   notation,
   braid: repeat("1", q),
@@ -14,6 +20,7 @@ const torusKnot = (q, notation = "") => ({
   details: [
     `det ${q} · genus ${(q - 1) / 2} · chiral`,
     `The (2,${q}) torus knot — its determinant equals the crossing number.`,
+    ...(tableNote ? [tableNote] : []),
   ],
 });
 
@@ -31,18 +38,7 @@ const torusLink = (q) => ({
   ],
 });
 
-export const presets = [
-  {
-    name: "Unknot",
-    notation: "0₁",
-    braid: "",
-    group: "Basics",
-    note: "The simplest knot — no crossings.",
-    details: [
-      "det 1 · genus 0",
-      "Bounds an embedded disk — anything isotopic to a round circle is this knot.",
-    ],
-  },
+const curatedPresets = [
   {
     name: "Trefoil",
     notation: "3₁",
@@ -53,6 +49,7 @@ export const presets = [
       "det 3 · genus 1 · chiral",
       "The (2,3) torus knot; the smallest possible nontrivial determinant.",
       "Not equivalent to its mirror −3₁: chirality shows up in the signature and the Jones polynomial, even though both have det 3.",
+      "Unknotting number 1 · symmetry: reversible",
     ],
   },
   {
@@ -76,6 +73,7 @@ export const presets = [
       "det 5 · genus 1 · amphichiral",
       "The simplest hyperbolic knot; equivalent to its own mirror.",
       "Alexander polynomial −t + 3 − t⁻¹, so det = |Δ(−1)| = 5.",
+      "Unknotting number 1 · hyperbolic volume 2.0299",
     ],
   },
   {
@@ -98,11 +96,12 @@ export const presets = [
     details: [
       "det 5 · genus 2 · chiral",
       "The (2,5) torus knot; genus (2−1)(5−1)/2 = 2.",
+      "Unknotting number 2 · symmetry: reversible",
     ],
   },
 
-  torusKnot(7, "7₁"),
-  torusKnot(9, "9₁"),
+  torusKnot(7, "7₁", "Unknotting number 3 · symmetry: reversible"),
+  torusKnot(9, "9₁", "Unknotting number 4 · symmetry: reversible"),
   torusKnot(11, "11a₃₆₇"),
   torusKnot(13),
 
@@ -180,6 +179,7 @@ export const presets = [
     details: [
       "1 component · alternating · det 13",
       'det 13 is unique to 6₃ among six-crossing knots — "Twisted six" is a second diagram of the same knot.',
+      "Unknotting number 1 · hyperbolic volume 5.693 · symmetry: fully amphichiral",
     ],
   },
   {
@@ -202,6 +202,7 @@ export const presets = [
     details: [
       "1 component · alternating · det 45",
       "det 45 is unique to 8₁₈ among eight-crossing knots — an amphichiral knot with signature 0.",
+      "Unknotting number 2 · hyperbolic volume 12.351",
     ],
   },
   {
@@ -229,19 +230,11 @@ export const presets = [
     details: ["3 components · linking numbers 2, 0, −2"],
   },
   {
-    name: "Four-strand mix",
+    name: "Four-strand weave",
     notation: "",
     braid: "1 2 3 -1 -2 -3",
     group: "Four-strand braids",
     note: "A two-component link on four strands.",
-    details: ["2 components · linking number 0"],
-  },
-  {
-    name: "Four-strand weave",
-    notation: "",
-    braid: "1 -2 3 -1 2 -3",
-    group: "Four-strand braids",
-    note: "Crossing signs alternate across three generators.",
     details: ["2 components · linking number 0"],
   },
   {
@@ -282,4 +275,42 @@ export const presets = [
   },
 ];
 
+// The imported table: one preset per Rolfsen-table knot, folded into
+// sections by crossing number. Gauss codes drive the reconstruction; the
+// braid word is the fallback for codes the layout engine cannot place yet,
+// and for the unknot (the database carries no code for it).
+const katlasSignature = (s) => (s < 0 ? `−${-s}` : `${s}`);
+
+const katlasPresets = katlasKnots.map((k) => {
+  const details = [
+    `det ${k.det} · signature ${katlasSignature(k.signature)} · genus ${k.genus}`,
+  ];
+  if (k.conway) details.push(`Conway ${k.conway}`);
+  // Codes the layout engine cannot place fall back to the braid word; the
+  // unknot carries no code at all and draws as a plain circle.
+  if (!k.gauss && k.braid !== "")
+    details.push(
+      "Drawn from its braid word — no planar layout of its Gauss code yet.",
+    );
+  if (k.id === "0_1")
+    details.push(
+      "Bounds an embedded disk — anything isotopic to a round circle is this knot.",
+    );
+  return {
+    id: k.id,
+    name: k.name,
+    notation: "",
+    group: `${k.crossings} crossings`,
+    katlas: true,
+    gauss: k.gauss,
+    braid: k.braid,
+    note: k.id === "0_1" ? "The simplest knot — no crossings." : "",
+    details,
+  };
+});
+
+export const katlasNote =
+  "The Rolfsen table up to ten crossings, from the Katlas database — diagrams reconstructed live from the Gauss codes, invariants quoted from the table.";
+
+export const presets = [...curatedPresets, ...katlasPresets];
 export const groups = [...new Set(presets.map((p) => p.group))];
