@@ -1,3 +1,5 @@
+import { isGaussText } from "../core/gauss.js";
+
 export default function BraidInput({
   text,
   parse,
@@ -6,17 +8,24 @@ export default function BraidInput({
   wordStale,
   onChange,
 }) {
+  // The square brackets decide what the input is; the label follows the
+  // text so it switches as soon as the first bracket is typed.
+  const gauss = isGaussText(text);
   const status =
     parse.state === "invalid"
       ? parse.error
       : parse.state === "incomplete"
         ? parse.hint
-        : `${knot.strands} ${knot.strands === 1 ? "strand" : "strands"} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? "crossing" : "crossings"}`;
+        : gauss && source !== "gauss"
+          ? "could not reconstruct this code in the plane"
+          : gauss
+            ? `${knot.components.length} ${knot.components.length === 1 ? "component" : "components"} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? "crossing" : "crossings"}`
+            : `${knot.strands} ${knot.strands === 1 ? "strand" : "strands"} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? "crossing" : "crossings"}`;
 
   return (
     <div className={`formula ${parse.state === "invalid" ? "invalid" : ""}`}>
       <label className="braid-label" htmlFor="braid-input">
-        β =
+        {gauss ? "G =" : "β ="}
       </label>
       <div className="braid-main">
         <div className="braid-field">
@@ -24,7 +33,7 @@ export default function BraidInput({
             id="braid-input"
             value={text}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="1 -2 1 -2"
+            placeholder={gauss ? "[-1, 3, -2, 1, -3, 2]" : "1 -2 1 -2"}
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"
@@ -34,6 +43,13 @@ export default function BraidInput({
         <div className={`braid-status ${parse.state}`}>{status}</div>
         {source === "draw" ? (
           <span className="source-tag">custom diagram</span>
+        ) : source === "gauss" ? (
+          <span
+            className="source-tag"
+            title="Reconstructed from the Gauss code. The code fixes the diagram up to its mirror image, so the handedness shown is a convention."
+          >
+            reconstructed
+          </span>
         ) : wordStale ? (
           <span
             className="source-tag stale"

@@ -396,7 +396,13 @@ export default function UI({
           {visible ? (
             <div className="status">
               {knot.name} · {knot.strands}{" "}
-              {knot.strands === 1 ? "strand" : "strands"}
+              {source === "gauss"
+                ? knot.strands === 1
+                  ? "component"
+                  : "components"
+                : knot.strands === 1
+                  ? "strand"
+                  : "strands"}
               {knotComponents !== knot.strands ? (
                 <>
                   {" · "}

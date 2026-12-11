@@ -1,0 +1,773 @@
+// Gauss code input: parser and planar diagram reconstruction.
+//
+// A Gauss code lists the crossings each component visits along the strand:
+// "+k" means the component passes over crossing k, "-k" means under (the
+// usual convention). Every crossing is visited exactly twice — once over,
+// once under. Links write one braced list per component; a single-component
+// code may drop the braces.
+//
+// Unlike a braid word, a Gauss code carries no embedding, so one has to be
+// rebuilt. The code determines the 4-regular projection graph (vertices =
+// crossings, edges = the strand arcs between consecutive visits) and the
+// strand pairing at each vertex, but not the cyclic order of the four
+// half-edges around each crossing nor the geometry. Both are searched for:
+// the two smooth-strand rotations per crossing are enumerated until a
+// planar one is found (face traversal + Euler characteristic per graph
+// component), and the chosen rotation is realized by placing the crossings
+// and routing every arc as a Bézier whose end tangents follow the rotation.
+// A soft force pass spreads the crossings and keeps arcs apart; the result
+// is verified crossing-free before being returned.
+//
+// The code cannot determine handedness — a diagram and its mirror image
+// carry the same code — so one realization is chosen deterministically
+// (preferring all-positive crossings) and the UI says so.
+
+const TAU = Math.PI * 2;
+// Crossing angle between the two strands at a crossing.
+const CROSSING_ANGLE = Math.PI / 2;
+// Hard cap: the rotation search is exponential in the crossing count.
+const MAX_CROSSINGS = 16;
+
+// ---------------------------------------------------------------- parsing
+
+export function isGaussText(raw) {
+  for (const c of String(raw ?? "")) {
+    if (/\s/.test(c)) continue;
+    return c === "[";
+  }
+  return false;
+}
+
+const incomplete = (hint) => ({
+  state: "incomplete",
+  tokens: [],
+  error: null,
+  hint,
+});
+const invalid = (error) => ({
+  state: "invalid",
+  tokens: [],
+  error,
+  hint: null,
+});
+
+/**
+ * Parse a Gauss code. Returns the same three states as parseBraid so the UI
+ * can distinguish "still typing" from "definitely wrong".
+ * @param {string} raw
+ */
+export function parseGauss(raw) {
+  const text = String(raw ?? "")
+    .trim()
+    .replace(/−/g, "-"); // unicode minus pasted from references
+  if (!text.startsWith("[")) return invalid("Gauss codes start with [");
+  if (!text.endsWith("]")) return incomplete("Need ] to close the Gauss code");
+  const body = text.slice(1, -1);
+
+  // Split into top-level groups. Braced groups are components; with no
+  // braces at all the whole body is one flat component list.
+  const hasBrace = body.includes("{") || body.includes("}");
+  const groups = [];
+  let unclosedBrace = false;
+  if (!hasBrace) {
+    groups.push(body);
+  } else {
+    let depth = 0;
+    let cur = "";
+    let between = "";
+    for (const ch of body) {
+      if (ch === "{") {
+        depth++;
+        if (depth === 1) {
+          cur = "";
+          continue;
+        }
+      } else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          groups.push(cur);
+          cur = "";
+          continue;
+        }
+      }
+      if (depth === 0) between += ch;
+      else cur += ch;
+    }
+    if (depth > 0) {
+      unclosedBrace = true;
+      groups.push(cur);
+    }
+    const stray = between.replace(/[,\s]/g, "");
+    if (stray)
+      return invalid(`Unexpected “${stray}” outside braces — wrap it in { }`);
+  }
+
+  const comps = [];
+  for (const list of groups) {
+    const entries = [];
+    for (const tok of list.split(/[,\s]+/).filter(Boolean)) {
+      const m = /^([+-]?)(\d+)$/.exec(tok);
+      if (!m) return invalid(`“${tok}” is not a signed crossing number`);
+      const value = Number(m[2]);
+      if (value < 1) return invalid("Crossing numbers start at 1");
+      entries.push({ cross: value, sign: m[1] === "-" ? -1 : 1 });
+    }
+    comps.push(entries);
+  }
+  if (!comps.length) return incomplete("Keep typing…");
+  if (unclosedBrace) return incomplete("Need } to close the component");
+
+  // Renumber crossings by first visit so the code's own numbering does not
+  // matter, then check the visit pattern.
+  const renumber = new Map();
+  for (const list of comps)
+    for (const e of list)
+      if (!renumber.has(e.cross)) renumber.set(e.cross, renumber.size + 1);
+  for (const list of comps)
+    for (const e of list) e.cross = renumber.get(e.cross);
+
+  const problem = validateComps(comps);
+  if (problem) return invalid(problem);
+
+  if (renumber.size > MAX_CROSSINGS)
+    return invalid(
+      `Too many crossings (max ${MAX_CROSSINGS}) for a Gauss code`,
+    );
+
+  // The code must admit a planar smooth-strand embedding: enumerate the
+  // rotation assignments (exponential, but capped by MAX_CROSSINGS) and
+  // report when none of them realizes a plane diagram.
+  if (!pickRotation(buildGraph(comps)))
+    return invalid(
+      "No planar diagram realizes this code — the over/under pattern is not knot-like",
+    );
+  return { state: "ok", tokens: comps, error: null, hint: null };
+}
+
+/**
+ * Structural checks shared by the parser and the diagram builder: every
+ * crossing visited exactly twice (once over, once under), and no component
+ * visiting the same crossing twice in a row (a curl — a loop edge based at
+ * the crossing, which Reidemeister I removes and the layout cannot draw).
+ * @param {Array<Array<{cross:number, sign:number}>>} comps
+ * @returns {string|null} error message or null
+ */
+function validateComps(comps) {
+  const visits = new Map();
+  for (const list of comps)
+    for (const e of list) {
+      if (!visits.has(e.cross)) visits.set(e.cross, []);
+      visits.get(e.cross).push(e.sign);
+    }
+  for (const [cross, signs] of visits) {
+    if (signs.length > 2)
+      return `Crossing ${cross} is visited ${signs.length} times`;
+    if (signs.length === 2 && signs[0] === signs[1])
+      return `Crossing ${cross} needs one over and one under visit`;
+    if (signs.length === 1)
+      return `Crossing ${cross} is visited once — needs two`;
+  }
+  for (const list of comps)
+    for (let p = 0; p < list.length; p++)
+      if (list[p].cross === list[(p + 1) % list.length].cross)
+        return `Crossing ${list[p].cross} is visited twice in a row — untwist that curl (Reidemeister I) first`;
+  return null;
+}
+
+// ---------------------------------------------------------------- graph
+
+/**
+ * Projection graph of the code: vertices = crossings, edges = strand arcs.
+ * Each edge carries the visit it leaves and the visit it arrives at; each
+ * visit contributes an incoming and an outgoing half-edge at its vertex.
+ */
+function buildGraph(comps) {
+  const visits = [];
+  comps.forEach((list, ci) =>
+    list.forEach((e, pos) =>
+      visits.push({
+        comp: ci,
+        cross: e.cross,
+        sign: e.sign,
+        pos,
+        len: list.length,
+      }),
+    ),
+  );
+  const vertexOf = new Map();
+  for (const v of visits) {
+    if (!vertexOf.has(v.cross)) vertexOf.set(v.cross, vertexOf.size);
+    v.vertex = vertexOf.get(v.cross);
+  }
+  const visitAt = (ci, pos) =>
+    visits.find((v) => v.comp === ci && v.pos === pos);
+  const edges = [];
+  for (const v of visits) {
+    const next = visitAt(v.comp, (v.pos + 1) % v.len);
+    v.outEdge = edges.length;
+    edges.push({ from: v, to: next });
+  }
+  for (const v of visits)
+    v.inEdge = visitAt(v.comp, (v.pos - 1 + v.len) % v.len).outEdge;
+
+  // Half-edge ids: "<edge>:out" at the leaving visit's vertex, "<edge>:in"
+  // at the arriving visit's vertex.
+  const halfEdges = [];
+  edges.forEach((e, ei) => {
+    halfEdges.push({
+      id: `${ei}:out`,
+      edge: ei,
+      vertex: e.from.vertex,
+      role: "out",
+    });
+    halfEdges.push({
+      id: `${ei}:in`,
+      edge: ei,
+      vertex: e.to.vertex,
+      role: "in",
+    });
+  });
+
+  const vertices = [];
+  const overAt = new Map();
+  const underAt = new Map();
+  for (const v of visits) (v.sign > 0 ? overAt : underAt).set(v.vertex, v);
+  for (let k = 0; k < vertexOf.size; k++) {
+    const O = overAt.get(k);
+    const U = underAt.get(k);
+    if (!O || !U) throw new Error("internal: crossing without both visits");
+    const he = [
+      `${U.inEdge}:in`,
+      `${U.outEdge}:out`,
+      `${O.inEdge}:in`,
+      `${O.outEdge}:out`,
+    ];
+    if (new Set(he).size !== 4)
+      throw new Error(`degenerate crossing at vertex ${k}`);
+    vertices.push({
+      k,
+      O,
+      U,
+      uIn: he[0],
+      uOut: he[1],
+      oIn: he[2],
+      oOut: he[3],
+    });
+  }
+  return { comps, visits, edges, halfEdges, vertices };
+}
+
+// ------------------------------------------------- rotations and planarity
+
+// Smooth strands: each strand's incoming and outgoing half-edge are opposite
+// rays, so the rotation at a crossing is the interleaving of two opposite
+// pairs — two choices per crossing, which double as the crossing sign.
+// eps +1: CCW [uIn, oIn, uOut, oOut]; eps -1: CCW [uIn, oOut, uOut, oIn].
+// `angle` is the gap between consecutive rays: the rotation system fixes
+// only the cyclic order, so the layout may spread the rays with any angle
+// in (0, π) — per-seed variety helps tangled codes find a routing.
+function baseOffsets(vertex, eps, angle = CROSSING_ANGLE) {
+  if (eps[vertex.k] > 0)
+    return {
+      [vertex.uIn]: 0,
+      [vertex.oIn]: angle,
+      [vertex.uOut]: Math.PI,
+      [vertex.oOut]: angle + Math.PI,
+    };
+  return {
+    [vertex.uIn]: 0,
+    [vertex.oOut]: angle,
+    [vertex.uOut]: Math.PI,
+    [vertex.oIn]: angle + Math.PI,
+  };
+}
+
+// Face orbits of a rotation system: from a directed edge traversal, continue
+// with the half-edge at the head that immediately precedes the arriving
+// half-edge in counter-clockwise order. Loops work because the arriving end
+// of a loop edge is a distinct half-edge at the same vertex.
+function faceOrbits(G, rotations) {
+  const { edges, vertices } = G;
+  const rotPos = new Map();
+  vertices.forEach((v, k) =>
+    rotations[k].forEach((he, i) => rotPos.set(he, { k, i })),
+  );
+  const pred = (heId, k) => {
+    const { i } = rotPos.get(heId);
+    return rotations[k][(i + 3) % 4];
+  };
+  const seen = new Set();
+  const faces = [];
+  for (let ei = 0; ei < edges.length; ei++)
+    for (const dir of [1, -1]) {
+      if (seen.has(`${ei}:${dir}`)) continue;
+      const boundary = [];
+      let curEi = ei;
+      let curDir = dir;
+      while (!seen.has(`${curEi}:${curDir}`)) {
+        seen.add(`${curEi}:${curDir}`);
+        boundary.push([curEi, curDir]);
+        const e = edges[curEi];
+        const arriveHe = curDir === 1 ? `${curEi}:in` : `${curEi}:out`;
+        const head = curDir === 1 ? e.to.vertex : e.from.vertex;
+        const nextHe = pred(arriveHe, head);
+        const [nextEi, role] = nextHe.split(":");
+        curEi = Number(nextEi);
+        curDir = role === "out" ? 1 : -1;
+      }
+      faces.push(boundary);
+    }
+  return faces;
+}
+
+// A rotation system embeds in the plane when every connected component of
+// the graph thickens to a sphere: V - E + F = 2 per component.
+function planarRotation(G, eps) {
+  const rotations = G.vertices.map((v) => orderFor(v, eps));
+  const faces = faceOrbits(G, rotations);
+  const parent = G.vertices.map((_, i) => i);
+  const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  for (const e of G.edges) {
+    const a = find(e.from.vertex);
+    const b = find(e.to.vertex);
+    if (a !== b) parent[a] = b;
+  }
+  const compOf = new Map();
+  G.vertices.forEach((v) => compOf.set(v.k, find(v.k)));
+  const perComp = new Map();
+  for (const v of G.vertices) {
+    const root = compOf.get(v.k);
+    if (!perComp.has(root)) perComp.set(root, { V: 0, E: 0, F: 0 });
+    perComp.get(root).V++;
+  }
+  for (const e of G.edges) perComp.get(compOf.get(e.from.vertex)).E++;
+  for (const boundary of faces) {
+    const e = G.edges[boundary[0][0]];
+    perComp.get(compOf.get(e.from.vertex)).F++;
+  }
+  for (const { V, E, F } of perComp.values())
+    if ((2 - (V - E + F)) / 2 !== 0) return null;
+  return { rotations, faces };
+}
+
+function orderFor(vertex, eps) {
+  const { uIn, uOut, oIn, oOut } = vertex;
+  return eps[vertex.k] > 0 ? [uIn, oIn, uOut, oOut] : [uIn, oOut, uOut, oIn];
+}
+
+// Planar rotations in preference order: the all-positive one first (the
+// trefoil code then realizes as the right-handed trefoil), then masks
+// scanning downward. A Gauss code cannot determine handedness, so mirror
+// realizations are equally valid — callers may try several.
+function planarRotations(G, limit) {
+  const n = G.vertices.length;
+  const out = [];
+  for (let mask = (1 << n) - 1; mask >= 0 && out.length < limit; mask--) {
+    const eps = [];
+    for (let k = 0; k < n; k++) eps.push(mask & (1 << k) ? 1 : -1);
+    const rot = planarRotation(G, eps);
+    if (rot) out.push({ eps, ...rot });
+  }
+  return out;
+}
+
+function pickRotation(G) {
+  return planarRotations(G, 1)[0] ?? null;
+}
+
+// ------------------------------------------------------- geometric layout
+
+/**
+ * Place the crossings and route the arcs. Vertices start on a circle; a
+ * force pass aligns each vertex frame with its neighbours, spreads vertices
+ * and pushes close arcs apart. Arcs are cubic Béziers leaving each vertex
+ * along the rotation's ray, so strands pass smoothly through crossings.
+ */
+function layout(G, eps, seed, warm = null) {
+  const n = G.vertices.length;
+  const edges = G.edges.map((e, ei) => ({
+    ei,
+    u: e.from.vertex,
+    v: e.to.vertex,
+    fromHe: `${ei}:out`,
+    toHe: `${ei}:in`,
+  }));
+  let s = seed * 2654435761;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  // Per-seed crossing angle (see baseOffsets): variety helps tangled codes.
+  const angle = 0.7 + 1.7 * rnd();
+  const offsets = G.vertices.map((v) => baseOffsets(v, eps, angle));
+  const pos = [];
+  for (let k = 0; k < n; k++) {
+    if (warm) {
+      // Iterated local search: start from a perturbed previous layout —
+      // failed layouts are usually one stray crossing away from a good one.
+      pos.push([
+        warm.pos[k][0] + (rnd() - 0.5) * 0.5,
+        warm.pos[k][1] + (rnd() - 0.5) * 0.5,
+      ]);
+    } else {
+      const a = (TAU * k) / n + (rnd() - 0.5) * 0.9;
+      const r = 1.3 + 0.9 * rnd();
+      pos.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+  }
+  // Per-seed frame phases. A vertex whose half-edge rays see the same
+  // neighbour directions from every side (tiny graphs, symmetric bundles)
+  // has a vanishing alignment mean, so the seed picks its frame.
+  const phases = G.vertices.map(() => rnd() * TAU);
+  const theta = new Array(n).fill(0);
+  const neighborOf = (heId) => {
+    const [eiStr, role] = heId.split(":");
+    const e = G.edges[Number(eiStr)];
+    return role === "out" ? e.to.vertex : e.from.vertex;
+  };
+  const heAt = G.vertices.map(() => []);
+  for (const h of G.halfEdges) heAt[h.vertex].push(h.id);
+
+  const alignFrames = () => {
+    for (let k = 0; k < n; k++) {
+      let sx = 0;
+      let sy = 0;
+      for (const he of heAt[k]) {
+        const nb = neighborOf(he);
+        if (nb === k) continue;
+        const beta = Math.atan2(pos[nb][1] - pos[k][1], pos[nb][0] - pos[k][0]);
+        const a = beta - offsets[k][he];
+        sx += Math.cos(a);
+        sy += Math.sin(a);
+      }
+      const m = Math.hypot(sx, sy);
+      theta[k] = m > 0.2 ? Math.atan2(sy, sx) : phases[k];
+    }
+  };
+  // Per-seed Bézier control-length spread: different seeds route the arcs
+  // with slightly different bulge, exploring different planar routings.
+  const cScale = edges.map(() => 0.28 + 0.44 * rnd());
+  const arcPoints = (edge, samples) => {
+    const p0 = pos[edge.u];
+    const p3 = pos[edge.v];
+    const r0 = theta[edge.u] + offsets[edge.u][edge.fromHe];
+    const r3 = theta[edge.v] + offsets[edge.v][edge.toHe];
+    const d = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+    const c = Math.max(0.12, d * cScale[edge.ei]);
+    const c1 = [p0[0] + Math.cos(r0) * c, p0[1] + Math.sin(r0) * c];
+    const c2 = [p3[0] + Math.cos(r3) * c, p3[1] + Math.sin(r3) * c];
+    const pts = [];
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const mt = 1 - t;
+      pts.push([
+        mt ** 3 * p0[0] +
+          3 * mt * mt * t * c1[0] +
+          3 * mt * t * t * c2[0] +
+          t ** 3 * p3[0],
+        mt ** 3 * p0[1] +
+          3 * mt * mt * t * c1[1] +
+          3 * mt * t * t * c2[1] +
+          t ** 3 * p3[1],
+      ]);
+    }
+    return pts;
+  };
+
+  const ITERATIONS = n <= 6 ? 480 : 320;
+  for (let iter = 0; iter < ITERATIONS; iter++) {
+    alignFrames();
+    const heat = 1 - iter / ITERATIONS;
+    const step = 0.64 * heat + 0.032;
+    const force = pos.map(() => [0, 0]);
+    for (let a = 0; a < n; a++)
+      for (let b = a + 1; b < n; b++) {
+        const dx = pos[a][0] - pos[b][0];
+        const dy = pos[a][1] - pos[b][1];
+        const d2 = Math.max(dx * dx + dy * dy, 0.04);
+        const d = Math.sqrt(d2);
+        const f = 0.6 / d2;
+        force[a][0] += (dx / d) * f;
+        force[a][1] += (dy / d) * f;
+        force[b][0] -= (dx / d) * f;
+        force[b][1] -= (dy / d) * f;
+      }
+    for (const e of edges) {
+      if (e.u === e.v) continue;
+      const dx = pos[e.v][0] - pos[e.u][0];
+      const dy = pos[e.v][1] - pos[e.u][1];
+      const d = Math.max(Math.hypot(dx, dy), 0.05);
+      const f = (d - 1.5) * 0.25;
+      force[e.u][0] += (dx / d) * f;
+      force[e.u][1] += (dy / d) * f;
+      force[e.v][0] -= (dx / d) * f;
+      force[e.v][1] -= (dy / d) * f;
+    }
+    const polys = edges.map((e) => arcPoints(e, 9));
+    const W = 0.45;
+    for (let i = 0; i < edges.length; i++)
+      for (let j = i + 1; j < edges.length; j++) {
+        const e1 = edges[i];
+        const e2 = edges[j];
+        // Arcs may meet at a shared vertex; anywhere else they must stay
+        // apart. With one shared vertex the free endpoints get pushed too;
+        // parallel arcs (both endpoints shared) rely on the vertex repulsion
+        // and on the seed's frame phases to fan out.
+        const shared = [e1.u, e1.v].filter((v) => v === e2.u || v === e2.v);
+        if (shared.length === 2) continue;
+        const free1 =
+          shared.length === 1 ? (e1.u === shared[0] ? e1.v : e1.u) : e1.u;
+        const free2 =
+          shared.length === 1 ? (e2.u === shared[0] ? e2.v : e2.u) : e2.v;
+        for (const p1 of polys[i])
+          for (const p2 of polys[j]) {
+            if (shared.length === 1) {
+              // ignore samples hugging the vertex the two arcs meet at
+              const sv = pos[shared[0]];
+              if (
+                Math.hypot(p1[0] - sv[0], p1[1] - sv[1]) < 0.25 ||
+                Math.hypot(p2[0] - sv[0], p2[1] - sv[1]) < 0.25
+              )
+                continue;
+            }
+            const dx = p1[0] - p2[0];
+            const dy = p1[1] - p2[1];
+            const d2 = dx * dx + dy * dy;
+            if (d2 > W * W || d2 < 1e-12) continue;
+            const d = Math.sqrt(d2);
+            const f = (W - d) * 1.0;
+            force[free1][0] += (dx / d) * f;
+            force[free1][1] += (dy / d) * f;
+            force[free2][0] -= (dx / d) * f;
+            force[free2][1] -= (dy / d) * f;
+          }
+      }
+    for (let k = 0; k < n; k++) {
+      pos[k][0] += force[k][0] * step;
+      pos[k][1] += force[k][1] * step;
+    }
+  }
+  alignFrames();
+  return { pos, edges, offsets, theta, arcPoints };
+}
+
+// Crossing-free check: dense samples of every arc; any two arcs may only
+// meet at a vertex they share, and no arc may cross itself. Arcs sharing a
+// vertex legitimately meet there, so hits within a small radius of a shared
+// vertex are ignored — anywhere else a hit is a stray crossing that would
+// change the embedding's face structure.
+function verifyLayout(G, L, samples = 36) {
+  const polys = L.edges.map((e) => L.arcPoints(e, samples));
+  const hitPoint = (s1, s2) => {
+    const d1 = [s1[1][0] - s1[0][0], s1[1][1] - s1[0][1]];
+    const d2 = [s2[1][0] - s2[0][0], s2[1][1] - s2[0][1]];
+    const denom = d1[0] * d2[1] - d1[1] * d2[0];
+    if (Math.abs(denom) < 1e-12) return null;
+    const diff = [s2[0][0] - s1[0][0], s2[0][1] - s1[0][1]];
+    const t = (diff[0] * d2[1] - diff[1] * d2[0]) / denom;
+    const u = (diff[0] * d1[1] - diff[1] * d1[0]) / denom;
+    if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) return null;
+    return [s1[0][0] + d1[0] * t, s1[0][1] + d1[1] * t];
+  };
+  const segs = (pts) => {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) out.push([pts[i], pts[i + 1]]);
+    return out;
+  };
+  const nearShared = (hit, e1, e2) => {
+    for (const v of [e1.u, e1.v])
+      if (
+        (v === e2.u || v === e2.v) &&
+        Math.hypot(hit[0] - L.pos[v][0], hit[1] - L.pos[v][1]) < 0.15
+      )
+        return true;
+    return false;
+  };
+  for (let i = 0; i < polys.length; i++)
+    for (let j = i + 1; j < polys.length; j++) {
+      const e1 = L.edges[i];
+      const e2 = L.edges[j];
+      for (const s1 of segs(polys[i]))
+        for (const s2 of segs(polys[j])) {
+          const hit = hitPoint(s1, s2);
+          if (hit && !nearShared(hit, e1, e2)) return false;
+        }
+    }
+  for (const poly of polys) {
+    const list = segs(poly);
+    for (let a = 0; a < list.length; a++)
+      for (let b = a + 2; b < list.length; b++)
+        if (hitPoint(list[a], list[b])) return false;
+  }
+  return true;
+}
+
+// ------------------------------------------------------------ diagram build
+
+const circlePoints = (cx, cy, r, samples = 96) =>
+  Array.from({ length: samples }, (_, i) => [
+    cx + r * Math.cos((TAU * i) / samples),
+    cy + r * Math.sin((TAU * i) / samples),
+  ]);
+
+// How far an arc's end samples are snapped onto the rotation rays: exact
+// strand directions at the crossing, small enough to barely cut the corner.
+const RAY_SNAP = 0.07;
+
+/**
+ * Rebuild a planar diagram from a Gauss code. `comps` must be the validated,
+ * renumbered components returned by parseGauss (state "ok").
+ * @param {Array<Array<{cross:number, sign:number}>>} comps
+ * @param {string} name
+ */
+export function gaussToDiagram(comps, name = "Gauss code") {
+  const problem = validateComps(comps);
+  if (problem) throw new Error(problem);
+  const G = buildGraph(comps);
+  const n = G.vertices.length;
+  const components = comps.map(() => null);
+  const crossings = [];
+
+  if (n > 0) {
+    // Try planar rotations in preference order: mirrors route equally well
+    // usually, but some codes only lay out cleanly under one of them.
+    const rots = planarRotations(G, n <= 4 ? 4 : 2);
+    if (!rots.length)
+      throw new Error(
+        "No planar diagram realizes this code — the over/under pattern is not knot-like",
+      );
+    let L = null;
+    let chosen = null;
+    // Small graphs converge quickly; give the search enough tries to find
+    // a crossing-free routing (the pass rate per seed is only a few
+    // percent for tangled codes). Failed layouts warm-start the next try.
+    const maxSeeds = n <= 4 ? 48 : n <= 6 ? 24 : n <= 10 ? 16 : 8;
+    for (const rot of rots) {
+      let warm = null;
+      for (let seed = 1; seed <= maxSeeds && !L; seed++) {
+        const candidate = layout(G, rot.eps, seed, warm);
+        if (verifyLayout(G, candidate)) {
+          L = candidate;
+          chosen = rot;
+        } else {
+          warm = { pos: candidate.pos.map((p) => [...p]) };
+        }
+      }
+      if (L) break;
+    }
+    if (!L) throw new Error("Could not lay out this Gauss code in the plane");
+    const rot = chosen;
+
+    // Component polylines: crossing points as vertices, arc samples between
+    // consecutive visits, exactly in code order. The first and last sample of
+    // every arc are snapped onto the rotation rays, so the strand directions
+    // read off the polyline at a crossing are exact.
+    const rayOf = (edge, end) => {
+      const v = end === "out" ? edge.u : edge.v;
+      const he = end === "out" ? edge.fromHe : edge.toHe;
+      return L.theta[v] + L.offsets[v][he];
+    };
+    const visitPointIndex = new Map();
+    comps.forEach((list, ci) => {
+      if (!list.length) return; // empty components become plain circles
+      const points = [];
+      list.forEach((e, pos) => {
+        const visit = G.visits.find((v) => v.comp === ci && v.pos === pos);
+        visitPointIndex.set(`${ci}:${pos}`, points.length);
+        points.push([...L.pos[visit.vertex]]);
+        const edge = L.edges[visit.outEdge];
+        const interior = L.arcPoints(edge, 10).slice(1, -1);
+        const d = Math.hypot(
+          L.pos[edge.v][0] - L.pos[edge.u][0],
+          L.pos[edge.v][1] - L.pos[edge.u][1],
+        );
+        const delta = Math.min(RAY_SNAP, 0.2 * Math.max(0.12, 0.42 * d));
+        const r0 = rayOf(edge, "out");
+        const r3 = rayOf(edge, "in");
+        interior[0] = [
+          L.pos[edge.u][0] + delta * Math.cos(r0),
+          L.pos[edge.u][1] + delta * Math.sin(r0),
+        ];
+        interior[interior.length - 1] = [
+          L.pos[edge.v][0] + delta * Math.cos(r3),
+          L.pos[edge.v][1] + delta * Math.sin(r3),
+        ];
+        points.push(...interior);
+      });
+      components[ci] = { points };
+    });
+
+    // Arc lengths per component, then crossing endpoints on them.
+    const arcsByComp = components.map((c) => {
+      const arcs = [0];
+      for (let k = 1; k < c.points.length; k++)
+        arcs.push(
+          arcs[k - 1] +
+            Math.hypot(
+              c.points[k][0] - c.points[k - 1][0],
+              c.points[k][1] - c.points[k - 1][1],
+            ),
+        );
+      return arcs;
+    });
+    const endpoint = (visit) => {
+      const idx = visitPointIndex.get(`${visit.comp}:${visit.pos}`);
+      return {
+        comp: visit.comp,
+        arc: arcsByComp[visit.comp][idx],
+        pointIndex: idx,
+      };
+    };
+    G.vertices.forEach((v) => {
+      crossings.push({
+        x: L.pos[v.k][0],
+        y: L.pos[v.k][1],
+        sign: rot.eps[v.k],
+        over: endpoint(v.O),
+        under: endpoint(v.U),
+      });
+    });
+  }
+
+  // Empty components (no crossings) become plain circles: a row centered on
+  // the knot, or beside it when the code also has crossed components.
+  const empties = comps
+    .map((list, ci) => (list.length ? -1 : ci))
+    .filter((ci) => ci >= 0);
+  if (empties.length) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let hasKnot = false;
+    for (const c of components)
+      if (c) {
+        hasKnot = true;
+        for (const [x, y] of c.points) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    const r = hasKnot ? 0.55 : 0.8;
+    const stepX = 2 * r + 0.5;
+    empties.forEach((ci, i) => {
+      const cx = hasKnot
+        ? maxX + 1.2 + r + i * stepX
+        : (i - (empties.length - 1) / 2) * stepX;
+      const cy = hasKnot ? (minY + maxY) / 2 : 0;
+      components[ci] = { points: circlePoints(cx, cy, r) };
+    });
+  }
+
+  return {
+    name,
+    source: "gauss",
+    braid: "",
+    strands: comps.length,
+    crossingsCount: n,
+    components,
+    crossings,
+  };
+}

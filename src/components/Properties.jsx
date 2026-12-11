@@ -34,7 +34,9 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
     }
   }, [open, knot]);
   const match = useMemo(() => {
-    if (!open || source === "draw") return null;
+    // A Gauss code is not a braid word — the library match only applies to
+    // the canonical braid spelling.
+    if (!open || source === "draw" || source === "gauss") return null;
     const norm = normalizeWord(braidText);
     if (!norm) return null;
     return presets.find((p) => normalizeWord(p.braid) === norm) ?? null;

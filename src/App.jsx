@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import KnotCanvas from "./components/KnotCanvas.jsx";
 import UI from "./components/UI.jsx";
 import { braidToDiagram } from "./core/braid.js";
+import { gaussToDiagram, isGaussText, parseGauss } from "./core/gauss.js";
 import { colorCurves } from "./core/knotColor.js";
 import { diagramToCurves } from "./core/lift.js";
 import { parseBraid } from "./core/notation.js";
@@ -69,15 +70,33 @@ function initialState() {
     console.warn("Ignoring invalid link state", e);
   }
   const braid = typeof saved.b === "string" ? saved.b : DEFAULT_BRAID;
-  const parsed = parseBraid(braid);
+  // Gauss codes (square-bracketed) and braid words share one input; the
+  // brackets decide which parser reads the text.
+  const isGauss = isGaussText(braid);
+  const parsed = isGauss ? parseGauss(braid) : parseBraid(braid);
   const options = { ...DEFAULT_OPTIONS, ...(saved.o ?? {}) };
   options.showPresets = false;
   foldLegacyGlow(options, saved.o);
+  const ok = parsed.state === "ok";
+  let diagram;
+  let source = "preset";
+  if (ok) {
+    try {
+      diagram = isGauss
+        ? gaussToDiagram(parsed.tokens)
+        : braidToDiagram(parsed.tokens);
+      source = isGauss ? "gauss" : "preset";
+    } catch (e) {
+      console.warn("Ignoring unsolvable link state", e);
+      diagram = braidToDiagram(parseBraid(DEFAULT_BRAID).tokens);
+    }
+  } else {
+    diagram = braidToDiagram(parseBraid(DEFAULT_BRAID).tokens);
+  }
   return {
-    braid: parsed.state === "ok" ? braid : DEFAULT_BRAID,
-    diagram: braidToDiagram(
-      parsed.state === "ok" ? parsed.tokens : parseBraid(DEFAULT_BRAID).tokens,
-    ),
+    braid: ok ? braid : DEFAULT_BRAID,
+    diagram,
+    source,
     options,
   };
 }
@@ -86,11 +105,15 @@ export default function App() {
   const [initial] = useState(initialState);
   const [braidText, setBraidText] = useState(initial.braid);
   const [knot, setKnot] = useState(initial.diagram);
-  const [source, setSource] = useState("preset");
+  const [source, setSource] = useState(initial.source);
   const [options, setOptions] = useState(initial.options);
   const cameraRef = useRef(null);
 
-  const parse = useMemo(() => parseBraid(braidText), [braidText]);
+  const parse = useMemo(
+    () =>
+      isGaussText(braidText) ? parseGauss(braidText) : parseBraid(braidText),
+    [braidText],
+  );
   // Integrated animation phase: Lift Anim is the speed, accumulated per
   // frame so changing or re-enabling it never snaps the curve.
   const animPhase = useRef(0);
@@ -152,7 +175,15 @@ export default function App() {
   // A flipped crossing cannot be written as a braid word: compare the live
   // diagram against the word's canonical closure to flag the stale input.
   const wordStale = useMemo(() => {
-    if (source === "draw" || parse.state !== "ok") return false;
+    // Gauss codes reconstruct the diagram they were drawn from; the word
+    // never describes it, so staleness does not apply.
+    if (
+      source === "draw" ||
+      source === "gauss" ||
+      isGaussText(braidText) ||
+      parse.state !== "ok"
+    )
+      return false;
     const canonical = braidToDiagram(parse.tokens);
     const live = knot.crossings;
     if (live.length !== canonical.crossings.length) return true;
@@ -161,7 +192,7 @@ export default function App() {
         c.over.pointIndex !== canonical.crossings[i].over.pointIndex ||
         c.under.pointIndex !== canonical.crossings[i].under.pointIndex,
     );
-  }, [knot, source, parse]);
+  }, [knot, source, braidText, parse]);
 
   const setOption = useCallback((key, value) => {
     setOptions((prev) =>
@@ -171,6 +202,19 @@ export default function App() {
 
   const onBraidChange = useCallback((text) => {
     setBraidText(text);
+    if (isGaussText(text)) {
+      const parsed = parseGauss(text);
+      if (parsed.state === "ok") {
+        try {
+          setKnot(gaussToDiagram(parsed.tokens));
+          setSource("gauss");
+          setOptions((prev) => ({ ...prev, mode: "view" }));
+        } catch (e) {
+          console.warn("Could not lay out this Gauss code", e);
+        }
+      }
+      return;
+    }
     const result = parseBraid(text);
     if (result.state === "ok") {
       setKnot(braidToDiagram(result.tokens));

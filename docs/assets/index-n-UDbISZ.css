@@ -193,7 +193,8 @@ input {
   touch-action: pan-y;
 }
 .controls-full,
-.controls-full .number {
+.controls-full .number,
+.controls-full .boolean {
   align-items: flex-start;
 }
 .controls-side {
@@ -208,8 +209,10 @@ input {
   touch-action: pan-y;
 }
 .controls-side,
-.controls-side .number {
+.controls-side .number,
+.controls-side .boolean {
   align-items: flex-end;
+  justify-content: end;
 }
 .bottom-controls {
   flex: 1;
@@ -379,7 +382,8 @@ input {
   border-color: #fff;
   opacity: 1;
 }
-.number {
+.number,
+.boolean {
   display: flex;
   align-items: center;
   gap: 0.4em;
@@ -429,35 +433,6 @@ input {
 }
 .number .plus {
   right: 0;
-}
-.number input[type="checkbox"] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 1.1em;
-  height: 1.1em;
-  min-width: 0;
-  background: #96969626;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 2px;
-  cursor: pointer;
-  position: relative;
-  padding: 0;
-  flex-shrink: 0;
-}
-.number input[type="checkbox"]:checked {
-  background: #4fb0ff;
-  border-color: #4fb0ff;
-}
-.number input[type="checkbox"]:checked:after {
-  content: "";
-  position: absolute;
-  left: 0.3em;
-  top: 0.1em;
-  width: 0.35em;
-  height: 0.6em;
-  border: solid white;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
 }
 .number label {
   display: flex;
