@@ -83,16 +83,23 @@ export default function UI({
     showPresets,
   } = options;
   const detailed = density === "advanced" || density === "full";
+  // Density grades the UI by importance: simple drops the clusters,
+  // advanced keeps the controls that decide what you are looking at
+  // (color, ambiance, shading, projection, geometry, toggles), full
+  // adds the tuning parameters on top, empty hides everything but the
+  // eye button.
+  const tuning = density === "full";
   const visible = density !== "empty";
   const diagramVisible = showDiagram && visible;
   // Dependent controls follow the options that decide whether they do
   // anything: lighting knobs track the shading mode's shader, the wave
   // knobs only shape a moving string, and the bloom knobs (Exposure
   // included — the renderer only feeds it in the bloom composite pass)
-  // need bloom on. Hidden values stay in the options, so switching back
-  // restores them.
+  // need bloom on. The lighting sliders and bloom knobs are tuning, so
+  // they wait for full density. Hidden values stay in the options, so
+  // switching back restores them.
   const lighting = LIGHTING_USE[options.shading] ?? LIGHTING_USE.ads;
-  const usesLight = (key) => lighting.includes(key);
+  const usesLight = (key) => tuning && lighting.includes(key);
   const animating = (options.liftAnim ?? 0) > 0;
   const [showProps, setShowProps] = useState(false);
   // Braided closures can fuse strands into fewer loops; say so when the
@@ -286,56 +293,60 @@ export default function UI({
                     options={PROJECTIONS}
                     onChange={(v) => setOption("projection", v)}
                   />
-                  <NumberControl
-                    label="FOV"
-                    value={options.fov}
-                    step={1}
-                    min={10}
-                    max={120}
-                    onChange={(v) => setOption("fov", v)}
-                  />
-                  <NumberControl
-                    label="Supersampling"
-                    value={options.supersampling}
-                    step={0.5}
-                    min={1}
-                    max={3}
-                    onChange={(v) => setOption("supersampling", v)}
-                  />
-                  <NumberControl
-                    label="Detail"
-                    value={options.detail ?? 48}
-                    step={2}
-                    min={6}
-                    max={256}
-                    onChange={(v) => setOption("detail", Math.round(v))}
-                  />
-                  <NumberControl
-                    label="Lift Anim"
-                    value={options.liftAnim || 0}
-                    step={0.1}
-                    min={0}
-                    max={5}
-                    onChange={(v) => setOption("liftAnim", v)}
-                  />
-                  {animating ? (
+                  {tuning ? (
                     <>
                       <NumberControl
-                        label="Wave Scale"
-                        value={options.liftSpeed ?? 0.5}
-                        step={0.05}
-                        min={0}
-                        max={3.5}
-                        onChange={(v) => setOption("liftSpeed", v)}
+                        label="FOV"
+                        value={options.fov}
+                        step={1}
+                        min={10}
+                        max={120}
+                        onChange={(v) => setOption("fov", v)}
                       />
                       <NumberControl
-                        label="Lift Chaos"
-                        value={options.liftChaos || 0.1}
-                        step={0.05}
-                        min={0}
-                        max={1}
-                        onChange={(v) => setOption("liftChaos", v)}
+                        label="Supersampling"
+                        value={options.supersampling}
+                        step={0.5}
+                        min={1}
+                        max={3}
+                        onChange={(v) => setOption("supersampling", v)}
                       />
+                      <NumberControl
+                        label="Detail"
+                        value={options.detail ?? 48}
+                        step={2}
+                        min={6}
+                        max={256}
+                        onChange={(v) => setOption("detail", Math.round(v))}
+                      />
+                      <NumberControl
+                        label="Lift Anim"
+                        value={options.liftAnim || 0}
+                        step={0.1}
+                        min={0}
+                        max={5}
+                        onChange={(v) => setOption("liftAnim", v)}
+                      />
+                      {animating ? (
+                        <>
+                          <NumberControl
+                            label="Wave Scale"
+                            value={options.liftSpeed ?? 0.5}
+                            step={0.05}
+                            min={0}
+                            max={3.5}
+                            onChange={(v) => setOption("liftSpeed", v)}
+                          />
+                          <NumberControl
+                            label="Lift Chaos"
+                            value={options.liftChaos || 0.1}
+                            step={0.05}
+                            min={0}
+                            max={1}
+                            onChange={(v) => setOption("liftChaos", v)}
+                          />
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                 </div>
@@ -411,7 +422,7 @@ export default function UI({
                   value={options.bloom}
                   onChange={setOption}
                 />
-                {options.bloom ? (
+                {tuning && options.bloom ? (
                   <>
                     <NumberControl
                       label="Strength"
