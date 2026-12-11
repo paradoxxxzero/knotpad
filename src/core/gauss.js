@@ -19,8 +19,17 @@
 // planar one is found (face traversal + Euler characteristic per graph
 // component), and the chosen rotation is realized by placing the crossings
 // and routing every arc as a Bézier whose end tangents follow the rotation.
-// A soft force pass spreads the crossings and keeps arcs apart; the result
-// is verified crossing-free before being returned.
+//
+// Two realizations are tried, fastest first. The primary one seeds a Tutte
+// (harmonic barycentric) embedding — a face of the rotation system on a
+// circle, every other crossing at the mean of its neighbours — and routes
+// the arcs with the rotation's antipodal ray structure, no force pass: the
+// seed geometry is already close to a planar embedding, so for standard
+// tables the arcs route cleanly in milliseconds. The fallback relaxes the
+// same seeds with a soft force pass, and last resort places the crossings
+// on a circle and lets the force pass spread them, failed layouts
+// warm-starting the next try. Every candidate is verified crossing-free
+// before being returned.
 //
 // The code cannot determine handedness — a diagram and its mirror image
 // carry the same code — so one realization is chosen deterministically
@@ -414,12 +423,13 @@ function pickRotation(G) {
 // ------------------------------------------------------- geometric layout
 
 /**
- * Place the crossings and route the arcs. Vertices start on a circle; a
- * force pass aligns each vertex frame with its neighbours, spreads vertices
- * and pushes close arcs apart. Arcs are cubic Béziers leaving each vertex
- * along the rotation's ray, so strands pass smoothly through crossings.
+ * Place the crossings and route the arcs. Vertices start on a circle (or at
+ * `initPos`, e.g. a Tutte seed, when given); a force pass aligns each vertex
+ * frame with its neighbours, spreads vertices and pushes close arcs apart.
+ * Arcs are cubic Béziers leaving each vertex along the rotation's ray, so
+ * strands pass smoothly through crossings.
  */
-function layout(G, eps, seed, warm = null) {
+function layout(G, eps, seed, warm = null, initPos = null) {
   const n = G.vertices.length;
   const edges = G.edges.map((e, ei) => ({
     ei,
@@ -445,6 +455,8 @@ function layout(G, eps, seed, warm = null) {
         warm.pos[k][0] + (rnd() - 0.5) * 0.5,
         warm.pos[k][1] + (rnd() - 0.5) * 0.5,
       ]);
+    } else if (initPos) {
+      pos.push([initPos[k][0], initPos[k][1]]);
     } else {
       const a = (TAU * k) / n + (rnd() - 0.5) * 0.9;
       const r = 1.3 + 0.9 * rnd();
@@ -584,6 +596,218 @@ function layout(G, eps, seed, warm = null) {
     }
   }
   alignFrames();
+  return { pos, edges, offsets, theta, arcPoints };
+}
+
+// ---------------------------------------------------- Tutte seed embedding
+
+// Deterministic RNG for the seeded search phases (same generator as layout).
+function makeRng(seed) {
+  let s = seed * 2654435761;
+  return () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+}
+
+// Vertex cycle of a face boundary walk: the vertices its directed edges
+// start from, in order, without the closing repeat.
+function faceCycle(G, boundary) {
+  const verts = [];
+  for (const [ei, dir] of boundary) {
+    const e = G.edges[ei];
+    const v = dir === 1 ? e.from.vertex : e.to.vertex;
+    if (!verts.length || verts[verts.length - 1] !== v) verts.push(v);
+  }
+  if (verts.length > 1 && verts[0] === verts[verts.length - 1]) verts.pop();
+  return verts;
+}
+
+// Distinct neighbour vertices of each vertex (parallel arcs share one).
+function neighbourSets(G) {
+  const nb = G.vertices.map(() => new Set());
+  for (const e of G.edges) {
+    nb[e.from.vertex].add(e.to.vertex);
+    nb[e.to.vertex].add(e.from.vertex);
+  }
+  return nb.map((s) => [...s]);
+}
+
+// Tutte (harmonic barycentric) seed for a rotation system: the vertex cycle
+// of one face is placed on a circle (dirn picks its orientation) and every
+// other vertex is pulled to the mean of its neighbours until the harmonic
+// equations settle. For a 3-connected projection graph this is exactly the
+// chosen planar embedding (Tutte's theorem), so routing the arcs on it
+// usually stays crossing-free without any force pass. Twins — vertices
+// with the same neighbour set, which digon faces create — converge onto one
+// point; they are separated perpendicular to their shared neighbour axis
+// so their arcs stay distinguishable.
+function tutteInit(G, rot, boundary, dirn, rnd) {
+  const nb = neighbourSets(G);
+  const cycle = faceCycle(G, boundary);
+  const cycleSet = new Set(cycle);
+  const n = G.vertices.length;
+  const pos = new Array(n).fill(null);
+  cycle.forEach((v, i) => {
+    const a = (dirn * TAU * i) / cycle.length + (rnd() - 0.5) * 0.06;
+    pos[v] = [Math.cos(a) * 1.25, Math.sin(a) * 1.25];
+  });
+  for (let v = 0; v < n; v++)
+    if (!pos[v]) pos[v] = [(rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3];
+  for (let it = 0; it < 800; it++) {
+    let maxD = 0;
+    for (let v = 0; v < n; v++) {
+      if (cycleSet.has(v) || !nb[v].length) continue;
+      let cx = 0;
+      let cy = 0;
+      for (const u of nb[v]) {
+        cx += pos[u][0];
+        cy += pos[u][1];
+      }
+      cx /= nb[v].length;
+      cy /= nb[v].length;
+      maxD = Math.max(maxD, Math.hypot(cx - pos[v][0], cy - pos[v][1]));
+      pos[v] = [cx, cy];
+    }
+    if (maxD < 1e-9) break;
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (let a = 0; a < n; a++)
+      for (let b = a + 1; b < n; b++) {
+        if (Math.hypot(pos[b][0] - pos[a][0], pos[b][1] - pos[a][1]) > 1e-3)
+          continue;
+        moved = true;
+        const mean = (v) => {
+          if (!nb[v].length) return null;
+          let mx = 0;
+          let my = 0;
+          for (const u of nb[v]) {
+            mx += pos[u][0];
+            my += pos[u][1];
+          }
+          return [mx / nb[v].length, my / nb[v].length];
+        };
+        const ma = mean(a);
+        const mb = mean(b);
+        let ax = 1;
+        let ay = 0;
+        if (ma && mb) {
+          ax = mb[0] - ma[0];
+          ay = mb[1] - ma[1];
+          const l = Math.hypot(ax, ay);
+          if (l < 1e-9) {
+            ax = 1;
+            ay = 0;
+          } else {
+            ax /= l;
+            ay /= l;
+          }
+        }
+        const px = -ay * 0.12 * (pass + 1);
+        const py = ax * 0.12 * (pass + 1);
+        pos[a] = [pos[a][0] - px, pos[a][1] - py];
+        pos[b] = [pos[b][0] + px, pos[b][1] + py];
+      }
+    if (!moved) break;
+  }
+  const xs = pos.map((p) => p[0]);
+  const ys = pos.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const ext = Math.max(
+    Math.max(...xs) - Math.min(...xs),
+    Math.max(...ys) - Math.min(...ys),
+    1e-6,
+  );
+  const s = 2.6 / ext;
+  return pos.map((p) => [(p[0] - cx) * s, (p[1] - cy) * s]);
+}
+
+// Crossings closer than this are indistinguishable in the drawing, and a
+// Tutte seed can fold low-connectivity graphs onto a line where arcs run
+// through other crossings — the stray-crossing gates only see hits inside
+// arcs, not strands passing through a crossing point. Requiring the
+// crossings to stay apart rejects those seeds outright.
+const MIN_CROSS_SEP = 0.12;
+
+function crossingsApart(pos) {
+  for (let a = 0; a < pos.length; a++)
+    for (let b = a + 1; b < pos.length; b++)
+      if (
+        Math.hypot(pos[b][0] - pos[a][0], pos[b][1] - pos[a][1]) < MIN_CROSS_SEP
+      )
+        return false;
+  return true;
+}
+
+// Layout on a Tutte seed without any force pass: the arcs keep the
+// rotation's antipodal ray structure (each strand passes straight through
+// its crossing, so the drawn geometry carries the rotation's crossing
+// signs and smooth-strand Seifert smoothing), with each vertex frame
+// aligned once to the mean of its neighbour directions. The seed geometry
+// is already close to a planar embedding, so the arcs usually route
+// crossing-free as they are.
+function seedLayout(G, eps, pos, angle = CROSSING_ANGLE) {
+  const n = G.vertices.length;
+  const edges = G.edges.map((e, ei) => ({
+    ei,
+    u: e.from.vertex,
+    v: e.to.vertex,
+    fromHe: `${ei}:out`,
+    toHe: `${ei}:in`,
+  }));
+  const offsets = G.vertices.map((v) => baseOffsets(v, eps, angle));
+  const theta = new Array(n).fill(0);
+  const neighborOf = (heId) => {
+    const [eiStr, role] = heId.split(":");
+    const e = G.edges[Number(eiStr)];
+    return role === "out" ? e.to.vertex : e.from.vertex;
+  };
+  for (const v of G.vertices) {
+    let sx = 0;
+    let sy = 0;
+    for (const h of G.halfEdges) {
+      if (h.vertex !== v.k) continue;
+      const nb = neighborOf(h.id);
+      if (nb === v.k) continue;
+      const beta = Math.atan2(
+        pos[nb][1] - pos[v.k][1],
+        pos[nb][0] - pos[v.k][0],
+      );
+      const a = beta - offsets[v.k][h.id];
+      sx += Math.cos(a);
+      sy += Math.sin(a);
+    }
+    if (Math.hypot(sx, sy) > 0.2) theta[v.k] = Math.atan2(sy, sx);
+  }
+  const cScale = 0.4;
+  const arcPoints = (edge, samples) => {
+    const p0 = pos[edge.u];
+    const p3 = pos[edge.v];
+    const r0 = theta[edge.u] + offsets[edge.u][edge.fromHe];
+    const r3 = theta[edge.v] + offsets[edge.v][edge.toHe];
+    const d = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+    const c = Math.max(0.12, d * cScale);
+    const c1 = [p0[0] + Math.cos(r0) * c, p0[1] + Math.sin(r0) * c];
+    const c2 = [p3[0] + Math.cos(r3) * c, p3[1] + Math.sin(r3) * c];
+    const pts = [];
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const mt = 1 - t;
+      pts.push([
+        mt ** 3 * p0[0] +
+          3 * mt * mt * t * c1[0] +
+          3 * mt * t * t * c2[0] +
+          t ** 3 * p3[0],
+        mt ** 3 * p0[1] +
+          3 * mt * mt * t * c1[1] +
+          3 * mt * t * t * c2[1] +
+          t ** 3 * p3[1],
+      ]);
+    }
+    return pts;
+  };
   return { pos, edges, offsets, theta, arcPoints };
 }
 
@@ -759,34 +983,92 @@ export function gaussToDiagram(comps, name = "Gauss code") {
     let L = null;
     let chosen = null;
     let built = null;
-    // Small graphs converge quickly; give the search enough tries to find
-    // a crossing-free routing (the pass rate per seed is only a few
-    // percent for tangled codes). Failed layouts warm-start the next try.
-    // Two gates per candidate: the Bézier layout must be crossing-free,
-    // and so must the snapped polyline that actually gets drawn — the snap
-    // moves arc ends and can sweep a segment across a neighbour.
-    const maxSeeds = n <= 4 ? 48 : n <= 6 ? 24 : n <= 10 ? 16 : 8;
-    for (const rot of rots) {
-      let warm = null;
-      for (let seed = 1; seed <= maxSeeds && !L; seed++) {
-        const candidate = layout(G, rot.eps, seed, warm);
-        const reject = () => {
-          warm = { pos: candidate.pos.map((p) => [...p]) };
-        };
-        if (!verifyLayout(G, candidate)) {
-          reject();
-          continue;
+    // Three gates per candidate: the crossings must stay apart, the Bézier
+    // layout must be crossing-free, and so must the snapped polyline that
+    // actually gets drawn — the snap moves arc ends and can sweep a segment
+    // across a neighbour.
+    const accept = (candidate, rot) => {
+      if (!crossingsApart(candidate.pos)) return false;
+      if (!verifyLayout(G, candidate)) return false;
+      const candidatePolys = buildPolys(G, candidate, comps);
+      if (!verifyPolys(G, candidate, candidatePolys.polys)) return false;
+      L = candidate;
+      chosen = rot;
+      built = candidatePolys;
+      return true;
+    };
+
+    // A knot's projection graph is connected; a link's is not, and the
+    // Tutte seeding below only makes sense for the connected case.
+    const connected = (() => {
+      const adj = G.vertices.map(() => []);
+      for (const e of G.edges) {
+        adj[e.from.vertex].push(e.to.vertex);
+        adj[e.to.vertex].push(e.from.vertex);
+      }
+      const seen = new Set([0]);
+      const stack = [0];
+      while (stack.length)
+        for (const u of adj[stack.pop()])
+          if (!seen.has(u)) {
+            seen.add(u);
+            stack.push(u);
+          }
+      return seen.size === n;
+    })();
+
+    if (connected) {
+      // Fast path: Tutte-seed each rotation, in preference order, from its
+      // faces (largest first) in both orientations, and route the arcs
+      // without any force pass — milliseconds for standard tables. The
+      // crossing angle between the strands varies per try: a wider spread
+      // sometimes clears a tight neighbourhood the right-angle default
+      // cannot.
+      const SEED_ANGLES = [CROSSING_ANGLE, 1.2, 2.0];
+      outer: for (const rot of rots) {
+        const faces = [...rot.faces].sort((a, b) => b.length - a.length);
+        for (let fi = 0; fi < faces.length; fi++)
+          for (const dirn of [1, -1]) {
+            const rnd = makeRng(fi * 2 + (dirn > 0 ? 0 : 1) + 1);
+            const pos = tutteInit(G, rot, faces[fi], dirn, rnd);
+            // The seed geometry decides everything downstream; skip folded
+            // seeds before paying for the routing gates.
+            if (!crossingsApart(pos)) continue;
+            for (const angle of SEED_ANGLES)
+              if (accept(seedLayout(G, rot.eps, pos, angle), rot)) break outer;
+          }
+      }
+      // Second path: force-relax from the same Tutte seeds. The repulsion
+      // untangles seeds the static routing cannot.
+      if (!L)
+        outer: for (const rot of rots) {
+          const faces = [...rot.faces]
+            .sort((a, b) => b.length - a.length)
+            .slice(0, 6);
+          for (let fi = 0; fi < faces.length; fi++)
+            for (const dirn of [1, -1]) {
+              const rnd = makeRng(fi * 2 + (dirn > 0 ? 1 : 2));
+              const pos = tutteInit(G, rot, faces[fi], dirn, rnd);
+              const seed = fi * 2 + (dirn > 0 ? 1 : 2);
+              if (accept(layout(G, rot.eps, seed, null, pos), rot)) break outer;
+            }
         }
-        const candidatePolys = buildPolys(G, candidate, comps);
-        if (verifyPolys(G, candidate, candidatePolys.polys)) {
-          L = candidate;
-          chosen = rot;
-          built = candidatePolys;
-        } else {
-          reject();
+    }
+
+    // Last path: circle placement with a warm-started seed loop. Small
+    // graphs converge quickly; give the search enough tries to find a
+    // crossing-free routing (the pass rate per seed is only a few percent
+    // for tangled codes). Failed layouts warm-start the next try.
+    if (!L) {
+      const maxSeeds = n <= 4 ? 48 : n <= 6 ? 24 : n <= 10 ? 16 : 8;
+      for (const rot of rots) {
+        let warm = null;
+        for (let seed = 1; seed <= maxSeeds && !L; seed++) {
+          const candidate = layout(G, rot.eps, seed, warm);
+          if (!accept(candidate, rot))
+            warm = { pos: candidate.pos.map((p) => [...p]) };
         }
       }
-      if (L) break;
     }
     if (!L) throw new Error("Could not lay out this Gauss code in the plane");
     const rot = chosen;
