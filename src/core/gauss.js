@@ -614,6 +614,90 @@ const circlePoints = (cx, cy, r, samples = 96) =>
 // strand directions at the crossing, small enough to barely cut the corner.
 const RAY_SNAP = 0.07;
 
+// Component polylines: crossing points as vertices, arc samples between
+// consecutive visits, exactly in code order. The first and last sample of
+// every arc are snapped onto the rotation rays, so the strand directions
+// read off the polyline at a crossing are exact.
+function buildPolys(G, L, comps) {
+  const rayOf = (edge, end) => {
+    const v = end === "out" ? edge.u : edge.v;
+    const he = end === "out" ? edge.fromHe : edge.toHe;
+    return L.theta[v] + L.offsets[v][he];
+  };
+  const pointIndexOf = new Map();
+  const polys = comps.map((list, ci) => {
+    if (!list.length) return null; // empty components become plain circles
+    const points = [];
+    list.forEach((e, pos) => {
+      const visit = G.visits.find((v) => v.comp === ci && v.pos === pos);
+      pointIndexOf.set(`${ci}:${pos}`, points.length);
+      points.push([...L.pos[visit.vertex]]);
+      const edge = L.edges[visit.outEdge];
+      const interior = L.arcPoints(edge, 10).slice(1, -1);
+      const d = Math.hypot(
+        L.pos[edge.v][0] - L.pos[edge.u][0],
+        L.pos[edge.v][1] - L.pos[edge.u][1],
+      );
+      const delta = Math.min(RAY_SNAP, 0.2 * Math.max(0.12, 0.42 * d));
+      const r0 = rayOf(edge, "out");
+      const r3 = rayOf(edge, "in");
+      interior[0] = [
+        L.pos[edge.u][0] + delta * Math.cos(r0),
+        L.pos[edge.u][1] + delta * Math.sin(r0),
+      ];
+      interior[interior.length - 1] = [
+        L.pos[edge.v][0] + delta * Math.cos(r3),
+        L.pos[edge.v][1] + delta * Math.sin(r3),
+      ];
+      points.push(...interior);
+    });
+    return points;
+  });
+  return { polys, pointIndexOf };
+}
+
+// The drawn polyline — not just the Bézier layout — is what must be free of
+// stray crossings: snapping moves arc ends by up to RAY_SNAP, which can
+// sweep a segment across a neighbouring arc. Verify the final points
+// directly; a hit within a small radius of a crossing vertex is the strands
+// legitimately meeting at that crossing, anywhere else the drawing would
+// show a crossing the code does not have.
+function verifyPolys(G, L, polys) {
+  const vertexPos = G.vertices.map((v) => L.pos[v.k]);
+  const hitPoint = (s1, s2) => {
+    const d1 = [s1[1][0] - s1[0][0], s1[1][1] - s1[0][1]];
+    const d2 = [s2[1][0] - s2[0][0], s2[1][1] - s2[0][1]];
+    const denom = d1[0] * d2[1] - d1[1] * d2[0];
+    if (Math.abs(denom) < 1e-12) return null;
+    const diff = [s2[0][0] - s1[0][0], s2[0][1] - s1[0][1]];
+    const t = (diff[0] * d2[1] - diff[1] * d2[0]) / denom;
+    const u = (diff[0] * d1[1] - diff[1] * d1[0]) / denom;
+    if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+    return [s1[0][0] + d1[0] * t, s1[0][1] + d1[1] * t];
+  };
+  // Closed loops: every point pairs with its successor, wrap-around included.
+  const segsOf = (pts) => pts.map((p, i) => [p, pts[(i + 1) % pts.length]]);
+  const all = polys.filter(Boolean).map(segsOf);
+  for (let a = 0; a < all.length; a++)
+    for (let b = a; b < all.length; b++)
+      for (let i = 0; i < all[a].length; i++)
+        for (let j = b === a ? i + 1 : 0; j < all[b].length; j++) {
+          // Adjacent segments meet at their shared point by construction.
+          if (a === b && (j === i + 1 || (i === 0 && j === all[a].length - 1)))
+            continue;
+          const hit = hitPoint(all[a][i], all[b][j]);
+          if (!hit) continue;
+          if (
+            vertexPos.some(
+              (v) => Math.hypot(hit[0] - v[0], hit[1] - v[1]) < 0.15,
+            )
+          )
+            continue;
+          return false;
+        }
+  return true;
+}
+
 /**
  * Rebuild a planar diagram from a Gauss code. `comps` must be the validated,
  * renumbered components returned by parseGauss (state "ok").
@@ -638,63 +722,41 @@ export function gaussToDiagram(comps, name = "Gauss code") {
       );
     let L = null;
     let chosen = null;
+    let built = null;
     // Small graphs converge quickly; give the search enough tries to find
     // a crossing-free routing (the pass rate per seed is only a few
     // percent for tangled codes). Failed layouts warm-start the next try.
+    // Two gates per candidate: the Bézier layout must be crossing-free,
+    // and so must the snapped polyline that actually gets drawn — the snap
+    // moves arc ends and can sweep a segment across a neighbour.
     const maxSeeds = n <= 4 ? 48 : n <= 6 ? 24 : n <= 10 ? 16 : 8;
     for (const rot of rots) {
       let warm = null;
       for (let seed = 1; seed <= maxSeeds && !L; seed++) {
         const candidate = layout(G, rot.eps, seed, warm);
-        if (verifyLayout(G, candidate)) {
+        const reject = () => {
+          warm = { pos: candidate.pos.map((p) => [...p]) };
+        };
+        if (!verifyLayout(G, candidate)) {
+          reject();
+          continue;
+        }
+        const candidatePolys = buildPolys(G, candidate, comps);
+        if (verifyPolys(G, candidate, candidatePolys.polys)) {
           L = candidate;
           chosen = rot;
+          built = candidatePolys;
         } else {
-          warm = { pos: candidate.pos.map((p) => [...p]) };
+          reject();
         }
       }
       if (L) break;
     }
     if (!L) throw new Error("Could not lay out this Gauss code in the plane");
     const rot = chosen;
-
-    // Component polylines: crossing points as vertices, arc samples between
-    // consecutive visits, exactly in code order. The first and last sample of
-    // every arc are snapped onto the rotation rays, so the strand directions
-    // read off the polyline at a crossing are exact.
-    const rayOf = (edge, end) => {
-      const v = end === "out" ? edge.u : edge.v;
-      const he = end === "out" ? edge.fromHe : edge.toHe;
-      return L.theta[v] + L.offsets[v][he];
-    };
-    const visitPointIndex = new Map();
-    comps.forEach((list, ci) => {
-      if (!list.length) return; // empty components become plain circles
-      const points = [];
-      list.forEach((e, pos) => {
-        const visit = G.visits.find((v) => v.comp === ci && v.pos === pos);
-        visitPointIndex.set(`${ci}:${pos}`, points.length);
-        points.push([...L.pos[visit.vertex]]);
-        const edge = L.edges[visit.outEdge];
-        const interior = L.arcPoints(edge, 10).slice(1, -1);
-        const d = Math.hypot(
-          L.pos[edge.v][0] - L.pos[edge.u][0],
-          L.pos[edge.v][1] - L.pos[edge.u][1],
-        );
-        const delta = Math.min(RAY_SNAP, 0.2 * Math.max(0.12, 0.42 * d));
-        const r0 = rayOf(edge, "out");
-        const r3 = rayOf(edge, "in");
-        interior[0] = [
-          L.pos[edge.u][0] + delta * Math.cos(r0),
-          L.pos[edge.u][1] + delta * Math.sin(r0),
-        ];
-        interior[interior.length - 1] = [
-          L.pos[edge.v][0] + delta * Math.cos(r3),
-          L.pos[edge.v][1] + delta * Math.sin(r3),
-        ];
-        points.push(...interior);
-      });
-      components[ci] = { points };
+    const { polys, pointIndexOf: visitPointIndex } = built;
+    polys.forEach((points, ci) => {
+      if (points) components[ci] = { points };
     });
 
     // Arc lengths per component, then crossing endpoints on them.
