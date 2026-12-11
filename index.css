@@ -937,15 +937,25 @@ button.braid-label:hover {
 /* Phone portrait --------------------------------------------------------- */
 
 @media (max-width: 600px) {
-  /* The formula takes a line of its own instead of sharing the icon row,
-     and the diagram panel gets room for its header. */
+  /* The diagram panel gets room for its header, and the formula stays on
+     the top line beside the icon column: compact type lets it share the
+     row instead of falling below it and eating the view's top. */
   .ui-row-top {
     flex-wrap: wrap;
   }
   .formula {
     margin-left: 0;
     max-width: 100%;
-    flex-basis: 100%;
+    flex: 1;
+    min-width: 0;
+  }
+  .braid-label {
+    font-size: 1.1em;
+  }
+  .formula input {
+    font-size: 1.1em;
+    min-width: 8ch;
+    padding: 0.2em 0.45em;
   }
   /* Geometry wraps below the library button and the diagram panel. */
   .ui-row-bottom {
