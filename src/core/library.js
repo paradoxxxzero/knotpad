@@ -1,15 +1,17 @@
 // Starting points: hand-curated classics first, then the imported Rolfsen
-// table (src/core/katlas.js) and Thistlethwaite link table
-// (src/core/thistlethwaite.js), both generated from their RDF dumps by the
-// scripts in scratch/. Everything feeds the same live pipeline: braid words
-// parse as braids, table knots and links reconstruct from their Gauss codes,
-// and codes the layout engine cannot place fall back to their braid word.
-// `details` are property notes (invariants, equivalences) shown in the
-// library list and the properties overlay — only stated where they can be
-// verified; the table's come straight from the database.
+// table (src/core/katlas.js), Thistlethwaite link table
+// (src/core/thistlethwaite.js) and torus knot table (src/core/torus.js),
+// all generated from their RDF dumps by the scripts in scratch/. Everything
+// feeds the same live pipeline: braid words parse as braids, table knots and
+// links reconstruct from their Gauss codes, and codes the layout engine
+// cannot place fall back to their braid word. `details` are property notes
+// (invariants, equivalences) shown in the library list and the properties
+// overlay — only stated where they can be verified; the table's come
+// straight from the database.
 
 import { katlasKnots } from "./katlas.js";
 import { thistlethwaiteLinks } from "./thistlethwaite.js";
+import { torusKnots } from "./torus.js";
 
 const repeat = (token, count) => Array(count).fill(token).join(" ");
 
@@ -281,11 +283,13 @@ const curatedPresets = [
 // sections by crossing number. Gauss codes drive the reconstruction; the
 // braid word is the fallback for codes the layout engine cannot place yet,
 // and for the unknot (the database carries no code for it).
-const katlasSignature = (s) => (s < 0 ? `−${-s}` : `${s}`);
+
+// Quoted invariants keep their mathematical minus sign: −3, not -3.
+const signed = (n) => (n < 0 ? `−${-n}` : `${n}`);
 
 const katlasPresets = katlasKnots.map((k) => {
   const details = [
-    `det ${k.det} · signature ${katlasSignature(k.signature)} · genus ${k.genus}`,
+    `det ${k.det} · signature ${signed(k.signature)} · genus ${k.genus}`,
   ];
   if (k.conway) details.push(`Conway ${k.conway}`);
   // Codes the layout engine cannot place fall back to the braid word; the
@@ -317,14 +321,54 @@ export const katlasNote =
 export const thistlethwaiteNote =
   "The Thistlethwaite link table up to eleven crossings — diagrams reconstructed live from the Gauss codes; component counts and linking numbers come from the reconstructions.";
 
+export const torusNote =
+  "The torus knot table T(p, q) up to 36 crossings — diagrams reconstructed live from the Gauss codes; invariants quoted from the table, genus (p−1)(q−1)/2 from the torus-knot formula.";
+
+// The torus table folds into the same crossing-number sections as the
+// other tables. The four T(p, 2) rows are the Rolfsen table's 3₁, 5₁, 7₁
+// and 9₁ — the same minimal diagrams already shown in those sections — so
+// they are left out; T(11, 2) and T(13, 2) stay, since the Rolfsen table
+// stops at ten crossings.
+const rolfsenDupes = new Set(["T(3,2)", "T(5,2)", "T(7,2)", "T(9,2)"]);
+
+// T(4,3) and T(5,3) are the Rolfsen table's 8₁₉ and 10₁₂₄: the two RDFs
+// give them identical Alexander and Jones polynomials, determinant,
+// signature, genus and unknotting number, but different diagrams — their
+// Gauss codes are not related by renumbering, rotation, reversal or
+// mirror. The rows stay, flagged with the cross-reference.
+const rolfsenSameKnot = { "T(4,3)": "8₁₉", "T(5,3)": "10₁₂₄" };
+
+const torusPresets = torusKnots
+  .filter((r) => !rolfsenDupes.has(r.id))
+  .map((r) => {
+    const details = [
+      `det ${r.det} · signature ${signed(r.signature)} · genus ${((r.p - 1) * (r.q - 1)) / 2}`,
+    ];
+    if (r.unknotting !== null)
+      details.push(`Unknotting number ${r.unknotting}`);
+    if (rolfsenSameKnot[r.id])
+      details.push(
+        `Same knot as ${rolfsenSameKnot[r.id]} in the Rolfsen table — a different diagram of it.`,
+      );
+    return {
+      id: r.id,
+      name: r.id,
+      notation: "",
+      group: `${r.crossings} crossings`,
+      torus: true,
+      gauss: r.gauss,
+      braid: r.braid,
+      note: "",
+      details,
+    };
+  });
+
 // The link table folds into the same crossing-number sections as the knots,
 // in a visually separated subsection. The details line quotes the component
 // count, the table's alternating letter (verified at generation time against
 // the code's over/under pattern) and the pairwise linking numbers of the
 // reconstructed diagram — the same values the properties overlay computes
 // live.
-const signed = (n) => (n < 0 ? `−${-n}` : `${n}`);
-
 const linkPresets = thistlethwaiteLinks.map((l) => ({
   id: l.id,
   name: l.id,
@@ -344,11 +388,14 @@ const linkPresets = thistlethwaiteLinks.map((l) => ({
 }));
 
 // Section order: the curated groups keep their hand-set order, then the
-// crossing-number sections run numerically. Within a section the table knots
-// come before the links — the sort is stable, so the array order decides.
+// crossing-number sections run numerically. Within a section the table
+// knots come first — Rolfsen, then torus — and the links below them; the
+// sort is stable, so the array order decides.
 const curatedGroups = [...new Set(curatedPresets.map((p) => p.group))];
 const crossingSections = [
-  ...new Set([...katlasPresets, ...linkPresets].map((p) => p.group)),
+  ...new Set(
+    [...katlasPresets, ...torusPresets, ...linkPresets].map((p) => p.group),
+  ),
 ]
   .map((g) => Number(g.split(" ")[0]))
   .sort((a, b) => a - b)
@@ -361,6 +408,7 @@ const sectionRank = new Map();
 export const presets = [
   ...curatedPresets,
   ...katlasPresets,
+  ...torusPresets,
   ...linkPresets,
 ].sort((a, b) => sectionRank.get(a.group) - sectionRank.get(b.group));
 export const groups = [...new Set(presets.map((p) => p.group))];

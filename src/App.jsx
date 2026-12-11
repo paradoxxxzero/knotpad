@@ -2,9 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import KnotCanvas from "./components/KnotCanvas.jsx";
 import UI from "./components/UI.jsx";
 import { braidToDiagram } from "./core/braid.js";
-import { gaussToDiagram, isGaussText, parseGauss } from "./core/gauss.js";
+import {
+  gaussToDiagram,
+  isGaussText,
+  parseGauss,
+  TABLE_MAX_CROSSINGS,
+} from "./core/gauss.js";
 import { colorCurves } from "./core/knotColor.js";
 import { diagramToCurves } from "./core/lift.js";
+import { presets } from "./core/library.js";
 import { parseBraid } from "./core/notation.js";
 import { ambiances } from "./gl/ambiances.js";
 import { buildTube } from "./gl/tube.js";
@@ -55,6 +61,17 @@ const decode = (hash) =>
     ),
   );
 
+// Text matching a library preset's Gauss code verbatim parses with the
+// table cap: preset clicks, shared links and restored history carry codes
+// past the typed-input default. Edited text falls back to the default.
+const presetGaussCodes = new Set(presets.map((p) => p.gauss).filter(Boolean));
+const parseText = (text, mode) =>
+  mode === "gauss" && presetGaussCodes.has(String(text ?? "").trim())
+    ? parseGauss(text, { maxCrossings: TABLE_MAX_CROSSINGS })
+    : mode === "gauss"
+      ? parseGauss(text)
+      : parseBraid(text);
+
 // Old saved states carry a second master switch, 'glow', that was ANDed
 // with 'bloom' by the renderer. Fold it into the single toggle so legacy
 // links keep their exact look, then drop the dead key.
@@ -86,7 +103,7 @@ function initialState() {
   const fallback = inputMode === "gauss" ? DEFAULT_GAUSS : DEFAULT_BRAID;
   const braid = hasText ? saved.b : fallback;
   const isGauss = inputMode === "gauss";
-  const parsed = isGauss ? parseGauss(braid) : parseBraid(braid);
+  const parsed = parseText(braid, inputMode);
   const options = { ...DEFAULT_OPTIONS, ...(saved.o ?? {}) };
   options.showPresets = false;
   foldLegacyGlow(options, saved.o);
@@ -124,11 +141,10 @@ export default function App() {
   const [options, setOptions] = useState(initial.options);
   const cameraRef = useRef(null);
 
-  const parse = useMemo(
-    () =>
-      inputMode === "gauss" ? parseGauss(braidText) : parseBraid(braidText),
-    [braidText, inputMode],
-  );
+  const parse = useMemo(() => parseText(braidText, inputMode), [
+    braidText,
+    inputMode,
+  ]);
   // Integrated animation phase: Lift Anim is the speed, accumulated per
   // frame so changing or re-enabling it never snaps the curve.
   const animPhase = useRef(0);
@@ -220,7 +236,7 @@ export default function App() {
   // view.
   const applyText = useCallback((text, notation) => {
     setBraidText(text);
-    const parsed = notation === "gauss" ? parseGauss(text) : parseBraid(text);
+    const parsed = parseText(text, notation);
     if (parsed.state !== "ok") return;
     try {
       if (notation === "gauss") {
@@ -256,7 +272,14 @@ export default function App() {
       setBraidText(preset.gauss);
       setInputMode("gauss");
       try {
-        setKnot(gaussToDiagram(parseGauss(preset.gauss).tokens, preset.name));
+        setKnot(
+          gaussToDiagram(
+            parseGauss(preset.gauss, {
+              maxCrossings: TABLE_MAX_CROSSINGS,
+            }).tokens,
+            preset.name,
+          ),
+        );
         setSource("gauss");
         return;
       } catch (e) {

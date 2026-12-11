@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { presets, katlasNote, thistlethwaiteNote } from "../core/library.js";
+import {
+  presets,
+  katlasNote,
+  thistlethwaiteNote,
+  torusNote,
+} from "../core/library.js";
 import { parseBraid } from "../core/notation.js";
-import { parseGauss, gaussToDiagram } from "../core/gauss.js";
+import {
+  parseGauss,
+  gaussToDiagram,
+  TABLE_MAX_CROSSINGS,
+} from "../core/gauss.js";
 import { braidToDiagram } from "../core/braid.js";
 import { closeIcon, searchIcon } from "./icons.jsx";
 
@@ -15,7 +24,9 @@ function buildThumbDiagram(preset) {
   let diagram = null;
   if (preset.gauss) {
     try {
-      const parsed = parseGauss(preset.gauss);
+      const parsed = parseGauss(preset.gauss, {
+        maxCrossings: TABLE_MAX_CROSSINGS,
+      });
       if (parsed.state === "ok")
         diagram = gaussToDiagram(parsed.tokens, "thumb");
     } catch {
@@ -131,10 +142,14 @@ export default function Presets({ open, current, onPreset, onClose }) {
   const [query, setQuery] = useState("");
   const tableGroups = useMemo(
     () =>
-      new Set(presets.filter((p) => p.katlas || p.link).map((p) => p.group)),
+      new Set(
+        presets
+          .filter((p) => p.katlas || p.torus || p.link)
+          .map((p) => p.group),
+      ),
     [],
   );
-  // The tables start folded — 1674 thumbnails would dwarf the curated picks —
+  // The tables start folded — 1706 thumbnails would dwarf the curated picks —
   // while a search always reveals its matches.
   const [folded, setFolded] = useState(() => new Set(tableGroups));
   const filtered = presets.filter((p) =>
@@ -154,6 +169,7 @@ export default function Presets({ open, current, onPreset, onClose }) {
 
   if (!open) return null;
   let katlasNoteShown = false;
+  let torusNoteShown = false;
   let linkNoteShown = false;
   return (
     <>
@@ -203,6 +219,17 @@ export default function Presets({ open, current, onPreset, onClose }) {
                 katlasNoteShown = true;
                 note = <p className="presets-source-note">{katlasNote}</p>;
               }
+              let torusNoteEl = null;
+              if (
+                !foldedGroup &&
+                !torusNoteShown &&
+                knots.some((p) => p.torus)
+              ) {
+                torusNoteShown = true;
+                torusNoteEl = (
+                  <p className="presets-source-note">{torusNote}</p>
+                );
+              }
               let linkNote = null;
               if (!foldedGroup && links.length && !linkNoteShown) {
                 linkNoteShown = true;
@@ -225,6 +252,7 @@ export default function Presets({ open, current, onPreset, onClose }) {
                     <span className="presets-count">{count}</span>
                   </button>
                   {note}
+                  {torusNoteEl}
                   {foldedGroup ? null : (
                     <>
                       {knots.map((preset) => (
