@@ -933,3 +933,54 @@ button.braid-label:hover {
     display: none;
   }
 }
+
+/* Phone portrait --------------------------------------------------------- */
+
+@media (max-width: 600px) {
+  /* The formula takes a line of its own instead of sharing the icon row,
+     and the diagram panel gets room for its header. */
+  .ui-row-top {
+    flex-wrap: wrap;
+  }
+  .formula {
+    margin-left: 0;
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  /* Geometry wraps below the library button and the diagram panel. */
+  .ui-row-bottom {
+    flex-wrap: wrap;
+  }
+  .bottom-controls {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .diagram-panel {
+    order: 1;
+    margin-left: auto;
+    width: min(58vw, 320px);
+    height: 30vh;
+  }
+  /* The render columns float over the knot: a scrim keeps them readable,
+     and touch scrolling reaches their overflow on short screens. */
+  .controls-full,
+  .controls-side {
+    background: rgba(8, 10, 16, 0.65);
+    border-radius: 8px;
+    padding: 0.6em;
+    overflow-y: auto;
+    pointer-events: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Short viewports (phone landscape, small windows): the control columns
+   overflow the row; let them scroll instead of clipping. */
+@media (max-height: 500px) {
+  .controls-full,
+  .controls-side {
+    overflow-y: auto;
+    pointer-events: auto;
+    overscroll-behavior: contain;
+  }
+}

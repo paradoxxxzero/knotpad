@@ -12,16 +12,22 @@ export function createCamera() {
 }
 
 export function cameraMatrices(camera, aspect) {
+  // A portrait viewport shares the vertical FOV but sees far less
+  // horizontally, so the knot overflows the narrow side. Ease the camera
+  // back by aspect^-0.75 — breathing room without shrinking the knot to a
+  // postage stamp — and leave the stored distance (zoom, reset) untouched.
+  const distance =
+    aspect < 1 ? camera.distance * (1 / aspect) ** 0.75 : camera.distance;
   const cp = Math.cos(camera.pitch);
   const eye = [
-    camera.target[0] + camera.distance * cp * Math.sin(camera.yaw),
-    camera.target[1] + camera.distance * Math.sin(camera.pitch),
-    camera.target[2] + camera.distance * cp * Math.cos(camera.yaw),
+    camera.target[0] + distance * cp * Math.sin(camera.yaw),
+    camera.target[1] + distance * Math.sin(camera.pitch),
+    camera.target[2] + distance * cp * Math.cos(camera.yaw),
   ];
   const view = mat4.lookAt(mat4.create(), eye, camera.target, [0, 1, 0]);
   let projection;
   if (camera.projection === "orthographic") {
-    const half = camera.distance * Math.tan((camera.fov * Math.PI) / 360);
+    const half = distance * Math.tan((camera.fov * Math.PI) / 360);
     projection = mat4.ortho(
       mat4.create(),
       -half * aspect,
