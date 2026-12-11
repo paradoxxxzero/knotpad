@@ -28,7 +28,7 @@ const DEFAULT_OPTIONS = {
   height: 0.8,
   radius: 0.09,
   color: [0.35, 0.72, 1.0],
-  colorBy: "component",
+  colorBy: "quandle",
   quandle: "R3",
   ambiance: "neon",
   shading: "ads",
@@ -82,6 +82,12 @@ function foldLegacyGlow(options, saved) {
   delete options.glow;
 }
 
+// Quandle coloring is the default and "off" is no longer a mode: legacy
+// links carrying colorBy "none" fold into the default.
+function foldLegacyColorBy(options) {
+  if (options.colorBy === "none") options.colorBy = "quandle";
+}
+
 function initialState() {
   let saved = {};
   try {
@@ -108,6 +114,7 @@ function initialState() {
   const options = { ...DEFAULT_OPTIONS, ...(saved.o ?? {}) };
   options.showPresets = false;
   foldLegacyGlow(options, saved.o);
+  foldLegacyColorBy(options);
   const ok = parsed.state === "ok";
   let diagram;
   let source = "preset";
@@ -347,6 +354,7 @@ export default function App() {
           setOptions((prev) => {
             const next = { ...prev, ...saved.o, showPresets: false };
             foldLegacyGlow(next, saved.o);
+            foldLegacyColorBy(next);
             return next;
           });
       } catch (e) {

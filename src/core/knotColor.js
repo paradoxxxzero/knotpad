@@ -45,12 +45,20 @@ const rgbToHsv = (r, g, b) => {
 };
 
 export const COLOR_BY_OPTIONS = [
-  { value: "none", label: "Off" },
   { value: "crossing", label: "Crossing sign" },
   { value: "component", label: "Component" },
   { value: "arc", label: "Arc position" },
   { value: "quandle", label: "Quandle coloring" },
 ];
+
+// One palette entry per quandle element: the hue rotates around the picked
+// color's hue by the golden-angle conjugate, at the picked color's
+// saturation and value. Shared by the tube and the library thumbnails, so
+// the color picker drives every quandle-colored surface.
+export const quandlePaletteColor = (color, value) => {
+  const [h, s, v] = rgbToHsv(...color);
+  return hsv((h + value * GOLDEN) % 1, s, v);
+};
 
 /**
  * Per-point RGB colors for each closed curve, derived from knot structure.
@@ -66,8 +74,10 @@ export const COLOR_BY_OPTIONS = [
  *   selected color exactly, the rest rotate around the hue circle.
  * - 'arc': rainbow along the curve's arc length.
  * - 'quandle': one hue per arc of a quandle coloring (core/quandle.js) — the
- *   first non-constant coloring of the chosen quandle; uniform when only
- *   constant colorings exist, uncolored (null) when none could be found.
+ *   first non-constant coloring of the chosen quandle, each element a hue
+ *   rotated around the picked color's by the golden angle (quandlePaletteColor).
+ *   The picked color exactly when only constant colorings exist, null when no
+ *   coloring could be found (degenerate, or budget exhausted).
  *
  * @param {object} diagram knot diagram (components + crossings)
  * @param {{colorBy?: string, color?: number[], sampleStep?: number,
@@ -77,13 +87,12 @@ export const COLOR_BY_OPTIONS = [
 export function colorCurves(
   diagram,
   {
-    colorBy = "none",
+    colorBy = "quandle",
     color = [0.35, 0.72, 1.0],
     sampleStep = 0.1,
     quandleId = "R3",
   } = {},
 ) {
-  if (colorBy === "none") return null;
   const [baseHue, baseSat, baseVal] = rgbToHsv(...color);
   const result = [];
 
@@ -93,11 +102,17 @@ export function colorCurves(
   // means no usable coloring was found (degenerate, or budget exhausted).
   let quandleMap = null;
   let quandleColors = null;
+  let quandlePalette = null;
   if (colorBy === "quandle") {
     const q = quandle(quandleId);
     const found = q ? findQuandleColoring(diagram, q) : null;
     if (!found || (!found.colors && !found.constantOnly)) return null;
     quandleColors = found.colors;
+    // One swatch-derived hue per quandle element, hoisted out of the loop.
+    if (quandleColors)
+      quandlePalette = Array.from({ length: q.order }, (_, v) =>
+        quandlePaletteColor(color, v),
+      );
     const decomp = diagramArcs(diagram);
     if (!decomp) return null;
     quandleMap = [];
@@ -150,8 +165,8 @@ export function colorCurves(
           return hsv((arc / total + comp * 0.11) % 1, 0.8, 1);
         }
         if (colorBy === "quandle") {
-          // The arc this point lies on, then its color's hue. No match (or
-          // no coloring found) falls back to the plain selected hue.
+          // The arc this point lies on, then its palette hue. No match (or
+          // no coloring found) falls back to the picked color exactly.
           let value = null;
           if (quandleColors)
             for (const { id, iv } of quandleMap[comp])
@@ -165,8 +180,8 @@ export function colorCurves(
                 break;
               }
           return value === null || value === undefined
-            ? hsv(baseHue, baseSat, baseVal)
-            : hsv((baseHue + value * GOLDEN) % 1, baseSat, baseVal);
+            ? color
+            : quandlePalette[value];
         }
         // 'crossing': signed influence, over = +1, under = -1 (as in lift.js).
         let influence = 0;

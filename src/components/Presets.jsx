@@ -12,6 +12,8 @@ import {
   TABLE_MAX_CROSSINGS,
 } from "../core/gauss.js";
 import { braidToDiagram } from "../core/braid.js";
+import { resampleClosed } from "../core/geometry.js";
+import { colorCurves } from "../core/knotColor.js";
 import { closeIcon, searchIcon } from "./icons.jsx";
 
 // Thumbnails are reconstructed once per session and kept here: reopening
@@ -59,10 +61,80 @@ function viewBoxOf(diagram) {
 
 // Reconstruction costs a few milliseconds per knot, so a thumbnail is only
 // built once its slot scrolls near the viewport.
-function Thumb({ preset }) {
+//
+// Thumbnails mirror the main view's coloring: the same quandle lookup
+// (cached per diagram and quandle in core/quandle.js) and the same
+// swatch-derived palette, resampled at this step. Falls back to the plain
+// monochrome stroke while the diagram is absent or no coloring was found.
+const THUMB_STEP = 0.06;
+
+// One stroked path per maximal run of equally colored points along the
+// closed curve. Runs meet at shared endpoints, so the joins stay seamless;
+// the curve is rotated to a run boundary first so no run wraps the seam.
+function thumbRuns(flat, rgb) {
+  const n = flat.length;
+  const key = (i) => rgb[(i + n) % n].join(",");
+  let start = -1;
+  for (let i = 0; i < n; i++) {
+    if (key(i) !== key(i - 1)) {
+      start = i;
+      break;
+    }
+  }
+  const pathOf = (from, to) => {
+    const count = ((((to - from) % n) + n) % n) + 1;
+    let d = "";
+    for (let k = 0; k < count; k++) {
+      const p = flat[(from + k) % n];
+      d += `${k ? "L" : "M"} ${p[0]} ${p[1]}`;
+    }
+    return d;
+  };
+  if (start < 0) return [{ d: pathOf(0, n - 1) + " Z", rgb: rgb[0] }];
+  const runs = [];
+  let runStart = start;
+  for (let k = 1; k <= n; k++) {
+    const i = (start + k) % n;
+    if (k === n || key(i) !== key(i - 1)) {
+      runs.push({ d: pathOf(runStart, i), rgb: rgb[runStart] });
+      runStart = i;
+    }
+  }
+  return runs;
+}
+
+// Per-component { d, stroke } paths for the quandle coloring, aligned with
+// the components colorCurves keeps (those with at least 3 raw points).
+function thumbColoredPaths(diagram, color, quandleId) {
+  const cols = colorCurves(diagram, {
+    colorBy: "quandle",
+    color,
+    sampleStep: THUMB_STEP,
+    quandleId,
+  });
+  if (!cols) return null;
+  const paths = [];
+  let ci = 0;
+  for (const comp of diagram.components) {
+    if (comp.points.length < 3) continue; // colorCurves skips these too
+    const rgb = cols[ci++];
+    const flat = resampleClosed(comp.display ?? comp.points, THUMB_STEP);
+    for (const run of thumbRuns(flat, rgb)) {
+      const stroke = `rgb(${run.rgb.map((v) => Math.round(v * 255)).join(",")})`;
+      paths.push({ d: run.d, stroke });
+    }
+  }
+  return paths;
+}
+
+function Thumb({ preset, color, quandleId }) {
   const host = useRef(null);
   const [diagram, setDiagram] = useState(
     () => thumbCache.get(preset.id ?? preset.braid) ?? null,
+  );
+  const painted = useMemo(
+    () => (diagram ? thumbColoredPaths(diagram, color, quandleId) : null),
+    [diagram, color, quandleId],
   );
   const [nearby, setNearby] = useState(false);
   useEffect(() => {
@@ -84,20 +156,31 @@ function Thumb({ preset }) {
     <span className="preset-thumb" ref={host}>
       {diagram ? (
         <svg viewBox={viewBoxOf(diagram)} preserveAspectRatio="xMidYMid meet">
-          {diagram.components.map((c, i) => (
-            <path
-              key={i}
-              d={
-                c.points
-                  .map((p, k) => `${k ? "L" : "M"} ${p[0]} ${p[1]}`)
-                  .join(" ") + " Z"
-              }
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={0.08}
-              strokeLinejoin="round"
-            />
-          ))}
+          {painted
+            ? painted.map((run, k) => (
+                <path
+                  key={k}
+                  d={run.d}
+                  fill="none"
+                  stroke={run.stroke}
+                  strokeWidth={0.08}
+                  strokeLinejoin="round"
+                />
+              ))
+            : diagram.components.map((c, i) => (
+                <path
+                  key={i}
+                  d={
+                    c.points
+                      .map((p, k) => `${k ? "L" : "M"} ${p[0]} ${p[1]}`)
+                      .join(" ") + " Z"
+                  }
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={0.08}
+                  strokeLinejoin="round"
+                />
+              ))}
         </svg>
       ) : null}
     </span>
@@ -105,14 +188,14 @@ function Thumb({ preset }) {
 }
 
 // One library row: thumbnail, name, formula line and detail notes.
-function PresetRow({ preset, current, onPreset }) {
+function PresetRow({ preset, current, onPreset, color, quandle }) {
   return (
     <button
       type="button"
       className={`preset ${current === preset.name ? "current" : ""}`}
       onClick={() => onPreset(preset)}
     >
-      <Thumb preset={preset} />
+      <Thumb preset={preset} color={color} quandleId={quandle} />
       <span className="preset-content">
         <span className="preset-name">
           {preset.name}
@@ -138,7 +221,14 @@ function PresetRow({ preset, current, onPreset }) {
   );
 }
 
-export default function Presets({ open, current, onPreset, onClose }) {
+export default function Presets({
+  open,
+  current,
+  onPreset,
+  onClose,
+  color,
+  quandle,
+}) {
   const [query, setQuery] = useState("");
   const tableGroups = useMemo(
     () =>
@@ -261,6 +351,8 @@ export default function Presets({ open, current, onPreset, onClose }) {
                           preset={preset}
                           current={current}
                           onPreset={onPreset}
+                          color={color}
+                          quandle={quandle}
                         />
                       ))}
                       {links.length ? (
@@ -278,6 +370,8 @@ export default function Presets({ open, current, onPreset, onClose }) {
                               preset={preset}
                               current={current}
                               onPreset={onPreset}
+                              color={color}
+                              quandle={quandle}
                             />
                           ))}
                         </>

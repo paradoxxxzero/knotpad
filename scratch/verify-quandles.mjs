@@ -33,7 +33,11 @@ import {
   findQuandleColoring,
   linearColoringCount,
 } from "../src/core/quandle.js";
-import { colorCurves } from "../src/core/knotColor.js";
+import {
+  colorCurves,
+  quandlePaletteColor,
+  COLOR_BY_OPTIONS,
+} from "../src/core/knotColor.js";
 
 let failures = 0;
 const check = (name, cond, detail = "") => {
@@ -513,10 +517,35 @@ const bruteForceCount = (roles, q) => {
     "colorCurves quandle mode: shape and RGB range on the trefoil",
     shapeOk,
   );
-  const none = colorCurves(trefoil, { colorBy: "quandle", quandleId: "R5" });
+  const uniform = colorCurves(trefoil, { colorBy: "quandle", quandleId: "R5" });
+  const picked = [0.35, 0.72, 1.0];
   check(
-    "colorCurves quandle mode: constant-only still renders (uniform)",
-    Array.isArray(none) && none.length === trefoil.components.length,
+    "colorCurves quandle mode: constant-only renders the picked color exactly",
+    Array.isArray(uniform) &&
+      uniform.every((curve) =>
+        curve.every((c) => c.every((v, k) => Math.abs(v - picked[k]) < 1e-9)),
+      ),
+  );
+  // Quandle coloring is the default mode: no options behaves like the mode.
+  const dflt = colorCurves(trefoil);
+  check(
+    "colorCurves defaults to quandle coloring",
+    Array.isArray(dflt) &&
+      JSON.stringify(dflt) ===
+        JSON.stringify(colorCurves(trefoil, { colorBy: "quandle" })),
+  );
+  // The palette rotates around the picked color's hue by golden-angle steps,
+  // keeping its saturation and value; element 0 is the picked color itself.
+  const pal0 = quandlePaletteColor(picked, 0);
+  const pal1 = quandlePaletteColor(picked, 1);
+  check(
+    "quandlePaletteColor: element 0 is the picked color, element 1 differs",
+    pal0.every((v, k) => Math.abs(v - picked[k]) < 1e-9) &&
+      JSON.stringify(pal1) !== JSON.stringify(pal0),
+  );
+  check(
+    "color-by options no longer include an off mode",
+    !COLOR_BY_OPTIONS.some((o) => o.value === "none"),
   );
   const big = diagramOf(findPreset("T(35,2)"));
   const bigOut = colorCurves(big, { colorBy: "quandle", quandleId: "R3" });

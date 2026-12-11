@@ -125,6 +125,8 @@ export default function UI({
         current={knot.name}
         onPreset={onPreset}
         onClose={() => setOption("showPresets", false)}
+        color={color}
+        quandle={options.quandle ?? "R3"}
       />
       <Properties
         open={showProps}
@@ -243,7 +245,7 @@ export default function UI({
                   />
                   <Select
                     label="Color by"
-                    value={options.colorBy ?? "component"}
+                    value={options.colorBy ?? "quandle"}
                     options={COLOR_BY_OPTIONS}
                     onChange={(v) => setOption("colorBy", v)}
                   />
