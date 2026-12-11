@@ -1,13 +1,15 @@
 // Starting points: hand-curated classics first, then the imported Rolfsen
-// table (src/core/katlas.js, generated from the Katlas RDF by
-// scratch/import-katlas.mjs). Everything feeds the same live pipeline: braid
-// words parse as braids, table knots reconstruct from their Gauss codes, and
-// codes the layout engine cannot place fall back to their braid word.
+// table (src/core/katlas.js) and Thistlethwaite link table
+// (src/core/thistlethwaite.js), both generated from their RDF dumps by the
+// scripts in scratch/. Everything feeds the same live pipeline: braid words
+// parse as braids, table knots and links reconstruct from their Gauss codes,
+// and codes the layout engine cannot place fall back to their braid word.
 // `details` are property notes (invariants, equivalences) shown in the
 // library list and the properties overlay — only stated where they can be
 // verified; the table's come straight from the database.
 
 import { katlasKnots } from "./katlas.js";
+import { thistlethwaiteLinks } from "./thistlethwaite.js";
 
 const repeat = (token, count) => Array(count).fill(token).join(" ");
 
@@ -312,5 +314,53 @@ const katlasPresets = katlasKnots.map((k) => {
 export const katlasNote =
   "The Rolfsen table up to ten crossings, from the Katlas database — diagrams reconstructed live from the Gauss codes, invariants quoted from the table.";
 
-export const presets = [...curatedPresets, ...katlasPresets];
+export const thistlethwaiteNote =
+  "The Thistlethwaite link table up to eleven crossings — diagrams reconstructed live from the Gauss codes; component counts and linking numbers come from the reconstructions.";
+
+// The link table folds into the same crossing-number sections as the knots,
+// in a visually separated subsection. The details line quotes the component
+// count, the table's alternating letter (verified at generation time against
+// the code's over/under pattern) and the pairwise linking numbers of the
+// reconstructed diagram — the same values the properties overlay computes
+// live.
+const signed = (n) => (n < 0 ? `−${-n}` : `${n}`);
+
+const linkPresets = thistlethwaiteLinks.map((l) => ({
+  id: l.id,
+  name: l.id,
+  notation: "",
+  group: `${l.crossings} crossings`,
+  link: true,
+  gauss: l.gauss,
+  braid: "",
+  note: "",
+  details: [
+    `${l.components} components · ${
+      l.alternating ? "alternating" : "non-alternating"
+    } · linking ${l.linkings.length === 1 ? "number" : "numbers"} ${l.linkings
+      .map(signed)
+      .join(", ")}`,
+  ],
+}));
+
+// Section order: the curated groups keep their hand-set order, then the
+// crossing-number sections run numerically. Within a section the table knots
+// come before the links — the sort is stable, so the array order decides.
+const curatedGroups = [...new Set(curatedPresets.map((p) => p.group))];
+const crossingSections = [
+  ...new Set([...katlasPresets, ...linkPresets].map((p) => p.group)),
+]
+  .map((g) => Number(g.split(" ")[0]))
+  .sort((a, b) => a - b)
+  .map((c) => `${c} crossings`);
+const sectionRank = new Map();
+[...curatedGroups, ...crossingSections].forEach((g, i) =>
+  sectionRank.set(g, i),
+);
+
+export const presets = [
+  ...curatedPresets,
+  ...katlasPresets,
+  ...linkPresets,
+].sort((a, b) => sectionRank.get(a.group) - sectionRank.get(b.group));
 export const groups = [...new Set(presets.map((p) => p.group))];

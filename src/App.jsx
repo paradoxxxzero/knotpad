@@ -262,6 +262,9 @@ export default function App() {
       } catch (e) {
         // A code the layout engine cannot place falls back to the braid.
         console.warn("Preset Gauss code fell back to its braid word", e);
+        // Links carry no braid word: keep the code in the editor rather
+        // than drawing the empty word's circle over it.
+        if (!preset.braid) return;
       }
     }
     setBraidText(preset.braid);

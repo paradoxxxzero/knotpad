@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { presets, katlasNote } from "../core/library.js";
+import { presets, katlasNote, thistlethwaiteNote } from "../core/library.js";
 import { parseBraid } from "../core/notation.js";
 import { parseGauss, gaussToDiagram } from "../core/gauss.js";
 import { braidToDiagram } from "../core/braid.js";
@@ -93,15 +93,50 @@ function Thumb({ preset }) {
   );
 }
 
+// One library row: thumbnail, name, formula line and detail notes.
+function PresetRow({ preset, current, onPreset }) {
+  return (
+    <button
+      type="button"
+      className={`preset ${current === preset.name ? "current" : ""}`}
+      onClick={() => onPreset(preset)}
+    >
+      <Thumb preset={preset} />
+      <span className="preset-content">
+        <span className="preset-name">
+          {preset.name}
+          {preset.notation ? (
+            <span className="preset-notation">{preset.notation}</span>
+          ) : null}
+        </span>
+        <span className="preset-formula">
+          {preset.gauss
+            ? `G = ${preset.gauss}`
+            : `β = ${preset.braid || "(empty)"}`}
+        </span>
+        {preset.note ? (
+          <span className="preset-note">{preset.note}</span>
+        ) : null}
+        {preset.details?.map((d, k) => (
+          <span key={k} className="preset-detail">
+            {d}
+          </span>
+        ))}
+      </span>
+    </button>
+  );
+}
+
 export default function Presets({ open, current, onPreset, onClose }) {
   const [query, setQuery] = useState("");
-  const katlasGroups = useMemo(
-    () => new Set(presets.filter((p) => p.katlas).map((p) => p.group)),
+  const tableGroups = useMemo(
+    () =>
+      new Set(presets.filter((p) => p.katlas || p.link).map((p) => p.group)),
     [],
   );
-  // The table starts folded — 250 thumbnails would dwarf the curated picks —
+  // The tables start folded — 1674 thumbnails would dwarf the curated picks —
   // while a search always reveals its matches.
-  const [folded, setFolded] = useState(() => new Set(katlasGroups));
+  const [folded, setFolded] = useState(() => new Set(tableGroups));
   const filtered = presets.filter((p) =>
     `${p.name} ${p.notation} ${p.braid} ${p.gauss ?? ""} ${p.id ?? ""} ${p.note}`
       .toLowerCase()
@@ -119,6 +154,7 @@ export default function Presets({ open, current, onPreset, onClose }) {
 
   if (!open) return null;
   let katlasNoteShown = false;
+  let linkNoteShown = false;
   return (
     <>
       <div className="presets-overlay" onClick={onClose} />
@@ -130,7 +166,7 @@ export default function Presets({ open, current, onPreset, onClose }) {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search knots, braid words, Gauss codes…"
+                placeholder="Search knots, links, braid words, Gauss codes…"
                 spellCheck={false}
               />
               <span className="presets-search-icon">{searchIcon}</span>
@@ -150,10 +186,29 @@ export default function Presets({ open, current, onPreset, onClose }) {
             {groups.map((group) => {
               const members = filtered.filter((p) => p.group === group);
               const foldedGroup = isFolded(group);
+              // Table links sit in their own subsection below the knots of
+              // the same crossing-number section.
+              const knots = members.filter((p) => !p.link);
+              const links = members.filter((p) => p.link);
+              const count =
+                knots.length && links.length
+                  ? `${knots.length} + ${links.length}`
+                  : `${members.length}`;
               let note = null;
-              if (!foldedGroup && !katlasNoteShown && katlasGroups.has(group)) {
+              if (
+                !foldedGroup &&
+                !katlasNoteShown &&
+                knots.some((p) => p.katlas)
+              ) {
                 katlasNoteShown = true;
                 note = <p className="presets-source-note">{katlasNote}</p>;
+              }
+              let linkNote = null;
+              if (!foldedGroup && links.length && !linkNoteShown) {
+                linkNoteShown = true;
+                linkNote = (
+                  <p className="presets-source-note">{thistlethwaiteNote}</p>
+                );
               }
               return (
                 <div key={group}>
@@ -167,51 +222,45 @@ export default function Presets({ open, current, onPreset, onClose }) {
                       {foldedGroup ? "▸" : "▾"}
                     </span>
                     {group}
-                    <span className="presets-count">{members.length}</span>
+                    <span className="presets-count">{count}</span>
                   </button>
                   {note}
-                  {foldedGroup
-                    ? null
-                    : members.map((preset) => (
-                        <button
-                          type="button"
+                  {foldedGroup ? null : (
+                    <>
+                      {knots.map((preset) => (
+                        <PresetRow
                           key={preset.id ?? preset.name}
-                          className={`preset ${
-                            current === preset.name ? "current" : ""
-                          }`}
-                          onClick={() => onPreset(preset)}
-                        >
-                          <Thumb preset={preset} />
-                          <span className="preset-content">
-                            <span className="preset-name">
-                              {preset.name}
-                              {preset.notation ? (
-                                <span className="preset-notation">
-                                  {preset.notation}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="preset-formula">
-                              {preset.gauss
-                                ? `G = ${preset.gauss}`
-                                : `β = ${preset.braid || "(empty)"}`}
-                            </span>
-                            {preset.note ? (
-                              <span className="preset-note">{preset.note}</span>
-                            ) : null}
-                            {preset.details?.map((d, k) => (
-                              <span key={k} className="preset-detail">
-                                {d}
-                              </span>
-                            ))}
-                          </span>
-                        </button>
+                          preset={preset}
+                          current={current}
+                          onPreset={onPreset}
+                        />
                       ))}
+                      {links.length ? (
+                        <>
+                          <div className="presets-subsection">
+                            Links
+                            <span className="presets-count">
+                              {links.length}
+                            </span>
+                          </div>
+                          {linkNote}
+                          {links.map((preset) => (
+                            <PresetRow
+                              key={preset.id ?? preset.name}
+                              preset={preset}
+                              current={current}
+                              onPreset={onPreset}
+                            />
+                          ))}
+                        </>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               );
             })}
             {!filtered.length ? (
-              <div className="presets-empty">No matching knots.</div>
+              <div className="presets-empty">No matching knots or links.</div>
             ) : null}
           </div>
         </div>
