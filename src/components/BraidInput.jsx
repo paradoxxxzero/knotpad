@@ -1,3 +1,5 @@
+import { infoIcon } from "./icons.jsx";
+
 export default function BraidInput({
   text,
   parse,
@@ -7,6 +9,7 @@ export default function BraidInput({
   inputMode,
   onChange,
   onToggleNotation,
+  onShowProps,
 }) {
   // The notation toggle decides how the text is read; the label is the
   // control that switches it.
@@ -46,7 +49,17 @@ export default function BraidInput({
           />
         </div>
         <div className="braid-mode">{gauss ? "Gauss code" : "braid word"}</div>
-        <div className={`braid-status ${parse.state}`}>{status}</div>
+        <div className="braid-status-info">
+          <div className={`braid-status ${parse.state}`}>{status}</div>
+          <button
+            type="button"
+            className="preset-button button small-button"
+            onClick={() => onShowProps()}
+            title="Knot properties"
+          >
+            {infoIcon}
+          </button>
+        </div>
         {source === "draw" ? (
           <span className="source-tag">custom diagram</span>
         ) : source === "gauss" ? (

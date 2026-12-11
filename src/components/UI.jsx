@@ -14,7 +14,6 @@ import {
   contrastIcon,
   diagramIcon,
   eyeIcon,
-  infoIcon,
   noContrastIcon,
   playIcon,
   presetsIcon,
@@ -201,6 +200,7 @@ export default function UI({
               inputMode={inputMode}
               onChange={onBraidChange}
               onToggleNotation={onToggleNotation}
+              onShowProps={() => setShowProps(true)}
             />
           ) : null}
         </div>
@@ -281,11 +281,35 @@ export default function UI({
                   />
                   <NumberControl
                     label="Detail"
-                    value={options.detail ?? 24}
+                    value={options.detail ?? 48}
                     step={2}
                     min={6}
-                    max={64}
+                    max={256}
                     onChange={(v) => setOption("detail", Math.round(v))}
+                  />
+                  <NumberControl
+                    label="Lift Anim"
+                    value={options.liftAnim || 0}
+                    step={0.1}
+                    min={0}
+                    max={5}
+                    onChange={(v) => setOption("liftAnim", v)}
+                  />
+                  <NumberControl
+                    label="Wave Scale"
+                    value={options.liftSpeed ?? 0.5}
+                    step={0.05}
+                    min={0}
+                    max={3.5}
+                    onChange={(v) => setOption("liftSpeed", v)}
+                  />
+                  <NumberControl
+                    label="Lift Chaos"
+                    value={options.liftChaos || 0.1}
+                    step={0.05}
+                    min={0}
+                    max={1}
+                    onChange={(v) => setOption("liftChaos", v)}
                   />
                 </div>
               </>
@@ -398,40 +422,6 @@ export default function UI({
               {presetsIcon}
             </button>
           ) : null}
-          {visible ? (
-            <button
-              type="button"
-              className="preset-button button props-button"
-              onClick={() => setShowProps(true)}
-              title="Knot properties"
-            >
-              {infoIcon}
-            </button>
-          ) : null}
-          {visible ? (
-            <div className="status">
-              {knot.name} · {knot.strands}{" "}
-              {source === "gauss"
-                ? knot.strands === 1
-                  ? "component"
-                  : "components"
-                : knot.strands === 1
-                  ? "strand"
-                  : "strands"}
-              {knotComponents !== knot.strands ? (
-                <>
-                  {" · "}
-                  {knotComponents}{" "}
-                  {knotComponents === 1 ? "component" : "components"}
-                </>
-              ) : null}{" "}
-              · {knot.crossingsCount}{" "}
-              {knot.crossingsCount === 1 ? "crossing" : "crossings"}
-              <span className="status-hint">
-                drag to rotate · scroll to zoom · click crossings to flip
-              </span>
-            </div>
-          ) : null}
           {detailed && visible ? (
             <div className="bottom-controls">
               <div className="control-cluster">
@@ -451,30 +441,6 @@ export default function UI({
                   min={0.02}
                   max={0.3}
                   onChange={(v) => setOption("radius", v)}
-                />
-                <NumberControl
-                  label="Lift Anim"
-                  value={options.liftAnim || 0}
-                  step={0.1}
-                  min={0}
-                  max={3}
-                  onChange={(v) => setOption("liftAnim", v)}
-                />
-                <NumberControl
-                  label="Wave Scale"
-                  value={options.liftSpeed ?? 0.5}
-                  step={0.05}
-                  min={0}
-                  max={2}
-                  onChange={(v) => setOption("liftSpeed", v)}
-                />
-                <NumberControl
-                  label="Lift Chaos"
-                  value={options.liftChaos || 0.1}
-                  step={0.05}
-                  min={0}
-                  max={1}
-                  onChange={(v) => setOption("liftChaos", v)}
                 />
               </div>
             </div>

@@ -172,6 +172,10 @@ input {
     color 0.15s;
 }
 
+.button.small-button {
+  font-size: 1.5em;
+}
+
 .button:hover {
   background-color: rgba(255, 255, 255, 0.1);
 }
@@ -211,7 +215,6 @@ input {
   flex: 1;
   max-width: 280px;
   max-height: 100%;
-  overflow-y: auto;
   padding-right: 0.5em;
   touch-action: pan-y;
 }
@@ -350,7 +353,6 @@ button.braid-label:hover {
 
 .braid-status {
   font-size: 0.8em;
-  margin-top: 0.15em;
   color: rgba(255, 255, 255, 0.55);
   white-space: nowrap;
   text-align: left;
@@ -360,6 +362,14 @@ button.braid-label:hover {
 }
 .braid-status.incomplete {
   color: rgba(255, 255, 255, 0.4);
+}
+.braid-status-info {
+  display: flex;
+  gap: 0.5em;
+  justify-content: space-between;
+  align-items: baseline;
+  position: relative;
+  top: -0.9em;
 }
 
 .braid-examples {
@@ -886,9 +896,6 @@ button.braid-label:hover {
   font-size: 0.85em;
   line-height: 1.5;
 }
-.props-button {
-  margin-left: 0.4em;
-}
 
 @media (max-width: 600px) {
   .props-grid {
@@ -917,43 +924,7 @@ button.braid-label:hover {
   .formula {
     max-width: 60vw;
   }
+  .diagram-hint {
+    display: none;
+  }
 }
-
-/*@media (max-width: 600px) {
-    /* Stack: buttons + full-width braid input on top, both control columns
-     below each other, geometry strip wraps at the bottom.
-    .ui-row-top {
-        flex-wrap: wrap;
-        gap: 0.5em;
-    }
-    .formula {
-        margin-left: 0;
-        width: 100%;
-        max-width: 100%;
-    }
-    .ui-row-middle {
-        flex-wrap: wrap;
-        align-content: flex-start;
-        gap: 0.5em;
-    }
-    .controls-full,
-    .controls-side {
-        max-width: 100%;
-        max-height: 32vh;
-        margin-left: 0;
-        padding: 0;
-    }
-    .bottom-controls {
-        flex-basis: 100%;
-    }
-    .ui.has-diagram .ui-row-bottom {
-        padding-right: 0;
-    }
-    .button.small {
-        font-size: 2em;
-    }
-    .diagram-panel {
-        width: calc(100vw - 1.5em);
-        height: 32vh;
-    }
-}*/

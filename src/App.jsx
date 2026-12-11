@@ -46,7 +46,7 @@ const DEFAULT_OPTIONS = {
   metalness: 0.1,
   roughness: 0.6,
   supersampling: 1,
-  detail: 24,
+  detail: 48,
   liftAnim: 0,
   liftSpeed: 0.5,
   liftChaos: 0.1,
@@ -172,9 +172,9 @@ export default function App() {
     return () => cancelAnimationFrame(frame);
   }, [options.liftAnim]);
   // Detail = radial segments of the tube; the longitudinal sampling follows
-  // so both directions gain resolution together (24 reproduces the old 0.1).
+  // so both directions gain resolution together
   // Colors must resample at the very same step to stay ring-aligned.
-  const detail = options.detail ?? 24;
+  const detail = options.detail ?? 48;
   const sampleStep = 2.4 / detail;
   const curves = useMemo(
     () =>
