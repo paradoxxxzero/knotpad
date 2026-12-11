@@ -28,6 +28,13 @@ const sub = (v) =>
 // Search budget for the general-quandle DFS, in branch nodes.
 const DFS_BUDGET = 50000;
 
+// Leaves collected when looking for a coloring to render: a bounded sample
+// of the coloring space, from which the densest leaf is kept. The first
+// leaf a search happens to reach can wear only two or three hues on a knot
+// whose space allows many more; the sample makes the render informative
+// without enumerating an astronomical number of leaves.
+const LEAF_CAP = 64;
+
 const gcd = (a, b) => {
   a = Math.abs(a);
   b = Math.abs(b);
@@ -134,7 +141,29 @@ export const QUANDLES = [
 ];
 
 const byId = new Map(QUANDLES.map((q) => [q.id, q]));
-export const quandle = (id) => byId.get(id);
+
+// Dihedral quandles beyond the built-in table, built on demand and cached:
+// the auto pick discovers its modulus from the diagram's determinant, so
+// R₁₃ and friends must resolve as first-class quandles even though the
+// picker only lists the table. The cap guards table construction against
+// pathological determinants; no knot in the table needs n past 109.
+const DYNAMIC_MAX = 1024;
+const dynamicDihedrals = new Map();
+const dynamicDihedral = (n) => {
+  let q = dynamicDihedrals.get(n);
+  if (!q && n >= 2 && n <= DYNAMIC_MAX) {
+    q = dihedral(n);
+    dynamicDihedrals.set(n, q);
+  }
+  return q;
+};
+
+export const quandle = (id) => {
+  const hit = byId.get(id);
+  if (hit) return hit;
+  const m = /^R(\d+)$/.exec(id);
+  return m ? dynamicDihedral(Number(m[1])) : undefined;
+};
 // The picker's options: "auto" first — the app colors with the quandle
 // autoQuandleId picks for the current knot — then every built-in as a manual
 // override.
@@ -154,6 +183,78 @@ const relationMatrix = (roles, q) =>
     row[c.out] += q.lin[2];
     return row;
   });
+
+// The dihedral crossing relation's coefficients, for the determinant below,
+// which is built from the diagram alone.
+const FOX_LIN = [1, -2, 1];
+
+/**
+ * Fox determinant of a diagram: the absolute value of the determinant of
+ * its coloring matrix with one row and one column removed. Exact
+ * fraction-free integer arithmetic (Bareiss elimination). Null when the
+ * diagram has no crossings or is degenerate (arcs and crossings of
+ * different counts).
+ *
+ * For a knot every such minor has the same absolute value — the classical
+ * determinant |Δ_K(−1)| — and it decides which dihedral quandles color the
+ * knot: a non-constant R_n coloring exists exactly when gcd(n, det) > 1.
+ * For a link the minors can differ, so the value is only a representative;
+ * the discovery below is restricted to knots, where the criterion is a
+ * theorem.
+ */
+export function foxDeterminant(roles) {
+  if (!roles || !roles.crossings.length) return null;
+  const rows = roles.crossings.length;
+  if (rows !== roles.arcs.length) return null;
+  const M = roles.crossings.map((c) => {
+    const row = new Array(rows).fill(0);
+    row[c.in] += FOX_LIN[0];
+    row[c.over] += FOX_LIN[1];
+    row[c.out] += FOX_LIN[2];
+    return row;
+  });
+  const n = rows - 1; // the minor: drop the last row and column
+  if (n === 0) return 1;
+  const A = M.slice(0, n).map((r) => r.slice(0, n));
+  let sign = 1;
+  let prev = 1;
+  for (let i = 0; i < n; i++) {
+    let piv = -1;
+    for (let j = i; j < n; j++)
+      if (A[j][i] !== 0) {
+        piv = j;
+        break;
+      }
+    if (piv < 0) return 0;
+    if (piv !== i) {
+      [A[i], A[piv]] = [A[piv], A[i]];
+      sign = -sign;
+    }
+    for (let j = i + 1; j < n; j++)
+      for (let k = i + 1; k < n; k++)
+        A[j][k] = (A[j][k] * A[i][i] - A[j][i] * A[i][k]) / prev;
+    prev = A[i][i];
+  }
+  return Math.abs(sign * A[n - 1][n - 1]);
+}
+
+// The smallest dihedral quandle that can color a knot non-constantly,
+// discovered from its determinant: for a knot, non-constant R_n colorings
+// exist exactly when gcd(n, det) > 1, so scanning n upward from 3 lands on
+// the smallest modulus that works — including the ones past the built-in
+// table (6₃ has determinant 13, so R₁₃ is the first modulus that colors
+// it). Null unless the diagram is a knot with determinant > 1: links keep
+// the built-in behavior (the criterion above is a knot theorem), and
+// determinant-1 knots — the unknot, T(5,3) — are constant-only in every
+// R_n, so nothing can be discovered for them.
+function discoveredDihedral(roles) {
+  if (!roles || new Set(roles.arcs.map((x) => x.comp)).size !== 1) return null;
+  const det = foxDeterminant(roles);
+  if (det === null || det <= 1) return null;
+  let n = 3;
+  while (n <= DYNAMIC_MAX && gcd(n, det) === 1) n++;
+  return n <= DYNAMIC_MAX ? { n, det } : null;
+}
 
 /**
  * Number of solutions of Mx ≡ 0 (mod n), x ranging over the integers mod n.
@@ -259,9 +360,10 @@ export function linearColoringCount(matrix, n) {
 // to branching. Branches pick the most-referenced unknown arc, which
 // propagates furthest per guess.
 //
-// stopOnNonConstant halts at the first leaf whose colors are not all equal.
-// Returns the first non-constant coloring found (or null), the number of
-// colorings collected, and whether the search space was exhausted.
+// stopOnNonConstant collects non-constant leaves up to LEAF_CAP and leaves
+// the choice of which one to keep to the caller (the densest is the
+// informative one); the search halts early once the sample is full.
+// Returns the leaves collected, and whether the search space was exhausted.
 const searchColorings = (roles, q, budget, stopOnNonConstant) => {
   const { arcs, crossings } = roles;
   const a = arcs.length;
@@ -335,11 +437,9 @@ const searchColorings = (roles, q, budget, stopOnNonConstant) => {
         break;
       }
     if (unknown < 0) {
-      if (stopOnNonConstant) {
-        if (colors.every((v) => v === colors[0])) return;
-        stop = true;
-      }
+      if (stopOnNonConstant && colors.every((v) => v === colors[0])) return;
       found.push(colors.slice());
+      if (stopOnNonConstant && found.length >= LEAF_CAP) stop = true;
       return;
     }
     let best = unknown;
@@ -358,11 +458,22 @@ const searchColorings = (roles, q, budget, stopOnNonConstant) => {
   };
 
   search();
-  return {
-    coloring: found.length ? found[found.length - 1] : null,
-    count: found.length,
-    exhausted,
-  };
+  return { leaves: found, count: found.length, exhausted };
+};
+
+// The leaf wearing the most distinct quandle elements: the most informative
+// of a sample to render. Ties keep the first, so the choice is deterministic.
+const densestColoring = (leaves) => {
+  let best = null;
+  let bestSpread = -1;
+  for (const colors of leaves) {
+    const spread = new Set(colors).size;
+    if (spread > bestSpread) {
+      bestSpread = spread;
+      best = colors;
+    }
+  }
+  return best;
 };
 
 /**
@@ -375,7 +486,7 @@ export function quandleColoringStats(diagram) {
   const roles = diagramArcs(diagram);
   if (!roles) return null;
   const a = roles.arcs.length;
-  return QUANDLES.map((q) => {
+  const rowFor = (q) => {
     let total = null;
     let note = null;
     if (!roles.crossings.length) {
@@ -394,7 +505,14 @@ export function quandleColoringStats(diagram) {
       nonConstant: total === null ? null : total - BigInt(q.order),
       note,
     };
-  });
+  };
+  const rows = QUANDLES.map(rowFor);
+  // The panel must tell the same story as the render: list the quandle the
+  // auto pick wears when the built-in table does not include it.
+  const auto = quandle(autoQuandleId(diagram));
+  if (auto && !rows.some((r) => r.quandle.id === auto.id))
+    rows.push(rowFor(auto));
+  return rows;
 }
 
 // One coloring per (diagram, quandle), cached by diagram object identity —
@@ -402,8 +520,8 @@ export function quandleColoringStats(diagram) {
 const coloringCache = new WeakMap();
 
 /**
- * A single Q-coloring of a diagram for visualizing: the first non-constant
- * one if it exists.
+ * A single Q-coloring of a diagram for visualizing: the densest of a
+ * bounded sample of the non-constant ones, if any exist.
  * @returns {{colors: number[]|null, constantOnly: boolean, note: string|null}}
  *   colors maps arc id (core/arcs.js order) to a quandle element; null when
  *   no coloring could be found (only constant colorings exist, the diagram is
@@ -454,8 +572,8 @@ const searchQuandleColoring = (diagram, q) => {
   )
     return { colors: null, constantOnly: true, note: null };
   const res = searchColorings(roles, q, DFS_BUDGET, true);
-  if (res.coloring)
-    return { colors: res.coloring, constantOnly: false, note: null };
+  const coloring = densestColoring(res.leaves);
+  if (coloring) return { colors: coloring, constantOnly: false, note: null };
   if (res.exhausted) return { colors: null, constantOnly: true, note: null };
   return {
     colors: null,
@@ -464,15 +582,61 @@ const searchQuandleColoring = (diagram, q) => {
   };
 };
 
-// The quandle the app colors with while the picker is on "auto": the first
-// built-in, in list order, that admits a non-constant coloring of the
-// diagram — the smallest structure that distinguishes the knot. The trefoil
-// lands on R₃, the figure-eight on R₅ (its R₃ and R₄ colorings are all
-// constant). Knots nothing in the built-in set colors — the unknot, and
-// determinant-1 knots like T(5,3), whose Fox, S₃, D₄ and Q₈ colorings are
-// all constant — fall back to R₃, which then renders in the picked color.
+// The quandle the app colors with while the picker is on "auto". The finest
+// dihedral modulus the diagram can support goes first: the hues a coloring
+// wears are bounded by its modulus, so 8₁₁ (determinant 27) wears R₂₇ — up
+// to eight hues on its eight arcs — rather than the three R₃ gave it. For a
+// knot the determinant itself always colors non-constantly (the gcd
+// criterion at n = det), and the search verifies anyway; for a link the
+// minor is only a representative of the relation matrix, so its verification
+// can fail and the fall-through continues. Knots the dynamic cap rules out
+// fall back to the smallest modulus the determinant admits, then to the
+// built-in table in list order; determinant-1 knots — the unknot, T(5,3),
+// whose Fox, S₃, D, and Q₈ colorings are all constant — and anything else
+// uncolorable fall back to R₃, which renders in the picked color.
+// A link's minor is a representative of the relation matrix, not a theorem,
+// and its dihedral spaces can be rigid — L6n1's Fox colorings wear exactly
+// two values at every modulus — so the link's auto pick renders the most
+// informative quandle it tries: the candidate whose densest sampled
+// coloring wears the most hues, ties going to candidate order (the minor
+// first, then the built-in table).
+const linkAutoId = (diagram, det) => {
+  const candidates = [];
+  // R₂'s operation collapses (x * y = x mod 2), so its "colorings" say
+  // nothing about the link; the minor only qualifies as a candidate from 3.
+  if (det !== null && det >= 3 && det <= DYNAMIC_MAX)
+    candidates.push(dynamicDihedral(det));
+  candidates.push(...QUANDLES);
+  let best = null;
+  let bestSpread = -1;
+  for (const q of candidates) {
+    const found = findQuandleColoring(diagram, q);
+    if (!found.colors) continue;
+    const spread = new Set(found.colors).size;
+    if (spread > bestSpread) {
+      bestSpread = spread;
+      best = q;
+    }
+  }
+  return best ? best.id : "R3";
+};
+
 // Lookup results are cached per diagram, so resolving repeatedly is cheap.
 export function autoQuandleId(diagram) {
+  const roles = diagramArcs(diagram);
+  const det = foxDeterminant(roles);
+  const oneComponent =
+    !!roles && new Set(roles.arcs.map((x) => x.comp)).size === 1;
+  if (!oneComponent) return linkAutoId(diagram, det);
+  if (det !== null && det > 1 && det <= DYNAMIC_MAX) {
+    const q = dynamicDihedral(det);
+    if (findQuandleColoring(diagram, q).colors) return q.id;
+  }
+  const found = discoveredDihedral(roles);
+  if (found) {
+    const q = dynamicDihedral(found.n);
+    if (findQuandleColoring(diagram, q).colors) return q.id;
+  }
   for (const q of QUANDLES)
     if (findQuandleColoring(diagram, q).colors) return q.id;
   return "R3";

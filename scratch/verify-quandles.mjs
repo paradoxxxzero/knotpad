@@ -15,7 +15,11 @@
 //  8. linearColoringCount against brute force on random integer matrices,
 //  9. colorCurves in quandle mode: shape, alignment, RGB range,
 //  10. auto quandle selection: per-knot resolution, fallback and the
-//     "auto" quandleId mode of colorCurves.
+//     "auto" quandleId mode of colorCurves,
+//  11. the Fox determinant and the dihedral discovery past the built-in
+//     table: known determinants, the reported constant-only knots, axiom
+//     validity of discovered quandles, and a library sweep whose auto pick
+//     must color every knot whose determinant is not 1.
 //
 // Usage: node scratch/verify-quandles.mjs
 
@@ -31,11 +35,13 @@ import { diagramArcs } from "../src/core/arcs.js";
 import {
   QUANDLES,
   groupTables,
+  quandle,
   quandleColoringStats,
   quandleOptions,
   findQuandleColoring,
   linearColoringCount,
   autoQuandleId,
+  foxDeterminant,
 } from "../src/core/quandle.js";
 import {
   colorCurves,
@@ -582,10 +588,11 @@ const bruteForceCount = (roles, q) => {
     autoQuandleId(diagramOf(findPreset("Trefoil"))) ===
       autoQuandleId(diagramOf(findPreset("Trefoil"))),
   );
-  // Knots nothing in the built-in set colors fall back to R3: the unknot,
-  // and determinant-1 T(5,3), whose Fox, S3, D4 and Q8 colorings are all
-  // constant (its S3 total of 6 was cross-checked against an independent
-  // arc-by-arc enumeration).
+  // Knots with determinant 1 fall back to R3: the unknot, and T(5,3),
+  // whose Fox, S3, D4 and Q8 colorings are all constant (its S3 total of
+  // 6 was cross-checked against an independent arc-by-arc enumeration).
+  // Knots the built-in table misses but whose determinant is not 1 wear
+  // the finest modulus the determinant permits — checked in section 11.
   check(
     "autoQuandleId: unknot falls back to R3",
     autoQuandleId(unknotDiagram) === "R3",
@@ -622,6 +629,227 @@ const bruteForceCount = (roles, q) => {
   check(
     "colorCurves: default quandleId is auto",
     JSON.stringify(colorCurves(fig8)) === JSON.stringify(autoF),
+  );
+  // The finest modulus the determinant permits wears the most hues: 8₁₁
+  // (det 27) renders R₂₇, and the densest sample of its space fills all
+  // eight arcs. Links have no determinant theorem, and their dihedral
+  // spaces can be rigid — L6n1's Fox colorings wear two values at every
+  // modulus — so its auto pick is the densest quandle tried, D₄.
+  const eightEleven = diagramOf(findPreset("8_11"));
+  check(
+    "autoQuandleId: 8_11 wears the finest modulus R27",
+    autoQuandleId(eightEleven) === "R27",
+  );
+  const fc811 = findQuandleColoring(eightEleven, quandle("R27"));
+  check(
+    "8_11 under R27 wears eight hues on eight arcs",
+    !!fc811.colors && new Set(fc811.colors).size === 8,
+  );
+  const l6n1 = diagramOf(findPreset("L6n1"));
+  check(
+    "autoQuandleId: L6n1 falls back to the densest quandle D4",
+    autoQuandleId(l6n1) === "D4",
+  );
+  const fcL6 = findQuandleColoring(l6n1, quandle("D4"));
+  check(
+    "L6n1 under D4 wears six hues on six arcs",
+    !!fcL6.colors && new Set(fcL6.colors).size === 6,
+  );
+}
+
+// ---------------------------------- 11. determinant & dihedral discovery
+
+{
+  // An independent determinant: cofactor expansion of the same reduced
+  // minor, a different algorithm from the Bareiss elimination in
+  // foxDeterminant. Cheap only for small diagrams, which is exactly the
+  // range where known values exist to pin it down.
+  const minorDet = (M) => {
+    const n = M.length;
+    if (n === 0) return 1;
+    let s = 0;
+    for (let j = 0; j < n; j++) {
+      const sub = M.slice(1).map((r) => [...r.slice(0, j), ...r.slice(j + 1)]);
+      s += (j % 2 === 0 ? 1 : -1) * M[0][j] * minorDet(sub);
+    }
+    return s;
+  };
+  const cofactorDet = (diagram) => {
+    const roles = diagramArcs(diagram);
+    const rows = roles.crossings.length;
+    if (!rows || rows !== roles.arcs.length || rows < 2) return null;
+    const M = roles.crossings.map((c) => {
+      const row = new Array(rows).fill(0);
+      row[c.in] += 1;
+      row[c.over] -= 2;
+      row[c.out] += 1;
+      return row;
+    });
+    return Math.abs(
+      minorDet(M.slice(0, rows - 1).map((r) => r.slice(0, rows - 1))),
+    );
+  };
+
+  // Known determinants, both algorithms in agreement: the trefoil's 3 and
+  // the figure-eight's 5 are classical; the rest were computed for the
+  // constant-only report that motivated the discovery.
+  const known = [
+    ["Trefoil", 3],
+    ["Figure-eight", 5],
+    ["6_3", 13],
+    ["7_3", 13],
+    ["7_5", 17],
+    ["8_2", 17],
+    ["8_3", 17],
+    ["8_4", 19],
+    ["8_6", 23],
+    ["8_7", 23],
+  ];
+  let bad = 0;
+  for (const [key, want] of known) {
+    const d = diagramOf(findPreset(key));
+    const got = foxDeterminant(diagramArcs(d));
+    const indep = cofactorDet(d);
+    if (got !== want || indep !== want) {
+      bad++;
+      console.log(
+        `FAIL determinant ${key}: fox=${got} cofactor=${indep}, known ${want}`,
+      );
+    }
+  }
+  check(
+    "Fox determinant matches known values, two independent algorithms",
+    bad === 0,
+    `${bad} mismatches`,
+  );
+
+  // The discovery criterion is arithmetic: non-constant R_n colorings
+  // exist exactly when gcd(n, det) > 1, so the smallest such n ≥ 3 is the
+  // modulus the auto pick must find for a knot no built-in colors.
+  const discovery = [
+    ["6_3", 13, "R13"],
+    ["7_3", 13, "R13"],
+    ["7_5", 17, "R17"],
+    ["8_2", 17, "R17"],
+    ["8_3", 17, "R17"],
+    ["8_4", 19, "R19"],
+    ["8_6", 23, "R23"],
+    ["8_7", 23, "R23"],
+  ];
+  bad = 0;
+  for (const [key, det, want] of discovery) {
+    const d = diagramOf(findPreset(key));
+    if (foxDeterminant(diagramArcs(d)) !== det) {
+      bad++;
+      console.log(`FAIL discovery ${key}: determinant is not ${det}`);
+      continue;
+    }
+    const auto = autoQuandleId(d);
+    if (auto !== want) {
+      bad++;
+      console.log(`FAIL discovery ${key}: auto picks ${auto}, want ${want}`);
+      continue;
+    }
+    const q = quandle(want);
+    const fc = findQuandleColoring(d, q);
+    const roles = diagramArcs(d);
+    const valid =
+      fc.colors !== null &&
+      !fc.colors.every((v) => v === fc.colors[0]) &&
+      roles.crossings.every(
+        (c) => q.op[fc.colors[c.in]][fc.colors[c.over]] === fc.colors[c.out],
+      );
+    if (!valid) {
+      bad++;
+      console.log(`FAIL discovery ${key} × ${want}: coloring invalid`);
+    }
+    // The stats panel must list the discovered quandle too, with an exact
+    // count: a positive power of the modulus (the kernel mod n has dimension
+    // ≥ 2 because n divides the determinant).
+    const row = quandleColoringStats(d).find((r) => r.quandle.id === want);
+    const order = BigInt(q.order);
+    if (
+      !row ||
+      !(row.total > order) ||
+      row.nonConstant <= 0n ||
+      row.total % order !== 0n
+    ) {
+      bad++;
+      console.log(`FAIL discovery ${key} × ${want}: stats row wrong`);
+    }
+  }
+  check(
+    "determinant discovery: the reported knots pick and color with the modulus their determinant admits",
+    bad === 0,
+    `${bad} failures`,
+  );
+
+  // Discovered quandles are quandles: the same axioms as the built-ins.
+  bad = 0;
+  for (const n of [13, 17, 19, 23, 109]) {
+    const q = quandle(`R${n}`);
+    if (!q || q.order !== n) {
+      bad++;
+      console.log(`FAIL quandle(R${n}) does not resolve`);
+      continue;
+    }
+    for (let x = 0; x < n; x++) if (q.op[x][x] !== x) bad++;
+    for (let x = 0; x < n; x++)
+      for (let y = 0; y < n; y++)
+        for (let z = 0; z < n; z++)
+          if (q.op[q.op[x][y]][z] !== q.op[q.op[x][z]][q.op[y][z]]) bad++;
+    for (let y = 0; y < n; y++) {
+      const seen = new Set();
+      for (let x = 0; x < n; x++) seen.add(q.op[x][y]);
+      if (seen.size !== n) bad++;
+    }
+  }
+  check("discovered dihedral quandles satisfy the axioms", bad === 0);
+
+  // Library sweep: every preset up to 8 crossings. The auto pick must end
+  // in a real non-constant coloring, unless the diagram is a knot of
+  // determinant 1 (no R_n colors it at all — the honest monochrome case).
+  // Knot determinants must also come out odd, as Δ_K(−1) ≡ 1 (mod 2)
+  // forces; link minors carry no such parity.
+  const small = presets.filter(
+    (p) =>
+      !/^\d+ crossings$/.test(p.group) || Number(p.group.split(" ")[0]) <= 8,
+  );
+  let swept = 0;
+  let uncolored = 0;
+  bad = 0;
+  for (const p of small) {
+    let d;
+    try {
+      d = diagramOf(p);
+    } catch {
+      continue;
+    }
+    if (!d.components?.length || !d.crossings.length) continue;
+    const roles = diagramArcs(d);
+    if (!roles) continue;
+    swept++;
+    const det = foxDeterminant(roles);
+    if (d.components.length === 1 && det !== null && det % 2 === 0) {
+      bad++;
+      console.log(`FAIL sweep ${p.name}: even knot determinant ${det}`);
+    }
+    const q = quandle(autoQuandleId(d));
+    const fc = q ? findQuandleColoring(d, q) : null;
+    if (fc?.colors) continue;
+    if (d.components.length === 1 && det === 1) {
+      uncolored++; // determinant 1: genuinely constant-only, by design
+      continue;
+    }
+    bad++;
+    console.log(
+      `FAIL sweep ${p.name}: auto=${q?.id} colored=${!!fc?.colors} det=${det}`,
+    );
+  }
+  check(
+    `library sweep ≤8 crossings: auto pick colors every knot unless det = 1 (${swept} swept, ${uncolored} det-1)`,
+    bad === 0,
+    `${bad} failures`,
   );
 }
 

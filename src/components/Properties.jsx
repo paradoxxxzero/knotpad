@@ -178,10 +178,12 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
                   </ul>
                 ) : null}
                 <p className="props-hint">
-                  Colorings of the diagram's arcs by each built-in quandle: at
+                  Colorings of the diagram's arcs by each quandle listed: at
                   every crossing the outgoing under arc is the incoming one
                   multiplied by the over arc. The count is a knot invariant;
                   constant colorings — one per quandle element — always exist.
+                  When no built-in quandle colors the diagram, the smallest
+                  dihedral quandle its determinant admits is listed as well.
                 </p>
               </div>
             ) : null}

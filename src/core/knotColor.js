@@ -81,8 +81,10 @@ export const quandlePaletteColor = (color, value) => {
  *
  * @param {object} diagram knot diagram (components + crossings)
  * @param {{colorBy?: string, color?: number[], sampleStep?: number,
- *   quandleId?: string}} options quandleId is a built-in id, or "auto"
- *   (default): the first built-in that colors this diagram non-trivially.
+ *   quandleId?: string}} options quandleId is a quandle id, or "auto"
+ *   (default): the finest dihedral quandle the diagram's determinant
+ *   permits, falling back to the built-in table (core/quandle.js); the
+ *   densest of a bounded sample of the non-constant colorings is rendered.
  * @returns {number[][][]|null} per-curve arrays of [r,g,b] per point, or null
  */
 export function colorCurves(
