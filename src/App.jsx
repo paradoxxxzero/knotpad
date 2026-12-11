@@ -29,6 +29,7 @@ const DEFAULT_OPTIONS = {
   radius: 0.09,
   color: [0.35, 0.72, 1.0],
   colorBy: "component",
+  quandle: "R3",
   ambiance: "neon",
   shading: "ads",
   projection: "perspective",
@@ -141,10 +142,10 @@ export default function App() {
   const [options, setOptions] = useState(initial.options);
   const cameraRef = useRef(null);
 
-  const parse = useMemo(() => parseText(braidText, inputMode), [
-    braidText,
-    inputMode,
-  ]);
+  const parse = useMemo(
+    () => parseText(braidText, inputMode),
+    [braidText, inputMode],
+  );
   // Integrated animation phase: Lift Anim is the speed, accumulated per
   // frame so changing or re-enabling it never snaps the curve.
   const animPhase = useRef(0);
@@ -191,6 +192,7 @@ export default function App() {
       colorBy: options.colorBy,
       color: options.color,
       sampleStep,
+      quandleId: options.quandle,
     });
     return buildTube(curves, options.radius, detail, curveColors);
   }, [
@@ -199,6 +201,7 @@ export default function App() {
     options.radius,
     options.colorBy,
     options.color,
+    options.quandle,
     detail,
     sampleStep,
   ]);

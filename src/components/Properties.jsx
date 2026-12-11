@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { presets } from "../core/library.js";
 import { diagramStats } from "../core/invariants.js";
+import { quandleColoringStats } from "../core/quandle.js";
 import { parseBraid, tokensToText } from "../core/notation.js";
 import { closeIcon } from "./icons.jsx";
 
@@ -31,6 +32,14 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
       return diagramStats(knot);
     } catch {
       return { failed: true };
+    }
+  }, [open, knot]);
+  const quandleStats = useMemo(() => {
+    if (!open) return null;
+    try {
+      return quandleColoringStats(knot);
+    } catch {
+      return null;
     }
   }, [open, knot]);
   const match = useMemo(() => {
@@ -140,6 +149,42 @@ export default function Properties({ open, knot, braidText, source, onClose }) {
                 </ul>
               ) : null}
             </div>
+            {quandleStats ? (
+              <div className="props-section">
+                <h2>Quandle colorings</h2>
+                <div className="props-grid">
+                  {quandleStats.map((s) => (
+                    <Stat
+                      key={s.quandle.id}
+                      label={s.quandle.name}
+                      value={
+                        s.total === null
+                          ? "—"
+                          : `${s.total} · ${s.nonConstant} non-constant`
+                      }
+                    />
+                  ))}
+                </div>
+                {quandleStats.some((s) => s.note) ? (
+                  <ul className="props-notes">
+                    <li>
+                      {quandleStats
+                        .filter((s) => s.note)
+                        .map((s) => s.quandle.name)
+                        .join(", ")}
+                      : too many colorings to enumerate within the search
+                      budget.
+                    </li>
+                  </ul>
+                ) : null}
+                <p className="props-hint">
+                  Colorings of the diagram's arcs by each built-in quandle: at
+                  every crossing the outgoing under arc is the incoming one
+                  multiplied by the over arc. The count is a knot invariant;
+                  constant colorings — one per quandle element — always exist.
+                </p>
+              </div>
+            ) : null}
             {match ? (
               <div className="props-section">
                 <h2>Library notes</h2>

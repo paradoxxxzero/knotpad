@@ -1,4 +1,6 @@
 import { arcLengths, resampleClosed } from "./geometry.js";
+import { diagramArcs } from "./arcs.js";
+import { findQuandleColoring, quandle } from "./quandle.js";
 
 // Same Gaussian width as the lift field in core/lift.js, so colors trace
 // exactly the same neighborhood around a crossing as the 3D lift does.
@@ -47,6 +49,7 @@ export const COLOR_BY_OPTIONS = [
   { value: "crossing", label: "Crossing sign" },
   { value: "component", label: "Component" },
   { value: "arc", label: "Arc position" },
+  { value: "quandle", label: "Quandle coloring" },
 ];
 
 /**
@@ -62,18 +65,69 @@ export const COLOR_BY_OPTIONS = [
  * - 'component': one hue per strand component — component 0 takes the
  *   selected color exactly, the rest rotate around the hue circle.
  * - 'arc': rainbow along the curve's arc length.
+ * - 'quandle': one hue per arc of a quandle coloring (core/quandle.js) — the
+ *   first non-constant coloring of the chosen quandle; uniform when only
+ *   constant colorings exist, uncolored (null) when none could be found.
  *
  * @param {object} diagram knot diagram (components + crossings)
- * @param {{colorBy?: string, color?: number[], sampleStep?: number}} options
+ * @param {{colorBy?: string, color?: number[], sampleStep?: number,
+ *   quandleId?: string}} options
  * @returns {number[][][]|null} per-curve arrays of [r,g,b] per point, or null
  */
 export function colorCurves(
   diagram,
-  { colorBy = "none", color = [0.35, 0.72, 1.0], sampleStep = 0.1 } = {},
+  {
+    colorBy = "none",
+    color = [0.35, 0.72, 1.0],
+    sampleStep = 0.1,
+    quandleId = "R3",
+  } = {},
 ) {
   if (colorBy === "none") return null;
   const [baseHue, baseSat, baseVal] = rgbToHsv(...color);
   const result = [];
+
+  // Quandle mode: resolve the coloring once, then describe each component's
+  // arcs as cyclic arc-length intervals [start, end) — the under visits of a
+  // component cut its curve exactly where the decomposition cuts it. null
+  // means no usable coloring was found (degenerate, or budget exhausted).
+  let quandleMap = null;
+  let quandleColors = null;
+  if (colorBy === "quandle") {
+    const q = quandle(quandleId);
+    const found = q ? findQuandleColoring(diagram, q) : null;
+    if (!found || (!found.colors && !found.constantOnly)) return null;
+    quandleColors = found.colors;
+    const decomp = diagramArcs(diagram);
+    if (!decomp) return null;
+    quandleMap = [];
+    for (let comp = 0; comp < diagram.components.length; comp++) {
+      const pos = new Map();
+      diagram.crossings.forEach((c, i) => {
+        if (c.under.comp === comp && Number.isFinite(c.under.arc))
+          pos.set(i, c.under.arc);
+      });
+      const entries = [];
+      let ok = true;
+      for (let id = 0; id < decomp.arcs.length; id++) {
+        const arc = decomp.arcs[id];
+        if (arc.comp !== comp) continue;
+        if (arc.start < 0) {
+          entries.push({ id, iv: null });
+          continue;
+        }
+        const s = pos.get(arc.start);
+        const e = pos.get(arc.end);
+        if (s === undefined || e === undefined) {
+          ok = false;
+          break;
+        }
+        entries.push({ id, iv: s === e ? null : [s, e] });
+      }
+      if (!ok) return null;
+      quandleMap.push(entries);
+    }
+  }
 
   for (let comp = 0; comp < diagram.components.length; comp++) {
     const raw = diagram.components[comp].points;
@@ -94,6 +148,25 @@ export function colorCurves(
         }
         if (colorBy === "arc") {
           return hsv((arc / total + comp * 0.11) % 1, 0.8, 1);
+        }
+        if (colorBy === "quandle") {
+          // The arc this point lies on, then its color's hue. No match (or
+          // no coloring found) falls back to the plain selected hue.
+          let value = null;
+          if (quandleColors)
+            for (const { id, iv } of quandleMap[comp])
+              if (
+                iv === null ||
+                (iv[0] <= iv[1]
+                  ? arc >= iv[0] && arc < iv[1]
+                  : arc >= iv[0] || arc < iv[1])
+              ) {
+                value = quandleColors[id];
+                break;
+              }
+          return value === null || value === undefined
+            ? hsv(baseHue, baseSat, baseVal)
+            : hsv((baseHue + value * GOLDEN) % 1, baseSat, baseVal);
         }
         // 'crossing': signed influence, over = +1, under = -1 (as in lift.js).
         let influence = 0;

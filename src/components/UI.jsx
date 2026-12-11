@@ -8,6 +8,7 @@ import Properties from "./Properties.jsx";
 import Select from "./Select.jsx";
 import { presets } from "../core/library.js";
 import { COLOR_BY_OPTIONS } from "../core/knotColor.js";
+import { quandleOptions } from "../core/quandle.js";
 import { ambiances, ambianceNames } from "../gl/ambiances.js";
 import {
   contrastIcon,
@@ -246,6 +247,14 @@ export default function UI({
                     options={COLOR_BY_OPTIONS}
                     onChange={(v) => setOption("colorBy", v)}
                   />
+                  {options.colorBy === "quandle" ? (
+                    <Select
+                      label="Quandle"
+                      value={options.quandle ?? "R3"}
+                      options={quandleOptions()}
+                      onChange={(v) => setOption("quandle", v)}
+                    />
+                  ) : null}
                   <Select
                     label="Projection"
                     value={options.projection}
