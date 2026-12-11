@@ -40,7 +40,7 @@ function buildThumbDiagram(preset, roundness) {
     try {
       // The empty word is the unknot: a plain circle.
       const parsed = parseBraid(preset.braid);
-      diagram = braidToDiagram(parsed.tokens, "thumb");
+      diagram = braidToDiagram(parsed.tokens, "thumb", roundness);
     } catch {
       diagram = null;
     }

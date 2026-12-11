@@ -499,16 +499,14 @@ export default function UI({
                   max={0.3}
                   onChange={(v) => setOption("radius", v)}
                 />
-                {inputMode === "gauss" ? (
-                  <NumberControl
-                    label="Round"
-                    value={roundness}
-                    step={0.1}
-                    min={0.25}
-                    max={2.5}
-                    onChange={(v) => setOption("roundness", v)}
-                  />
-                ) : null}
+                <NumberControl
+                  label="Round"
+                  value={roundness}
+                  step={0.1}
+                  min={0.25}
+                  max={2.5}
+                  onChange={(v) => setOption("roundness", v)}
+                />
                 <NumberControl
                   label="Sharp"
                   value={liftSharp}

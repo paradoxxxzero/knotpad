@@ -124,7 +124,7 @@ function initialState() {
     try {
       diagram = isGauss
         ? gaussToDiagram(parsed.tokens, undefined, options.roundness)
-        : braidToDiagram(parsed.tokens);
+        : braidToDiagram(parsed.tokens, undefined, options.roundness);
       source = isGauss ? "gauss" : "preset";
     } catch (e) {
       console.warn("Ignoring unsolvable link state", e);
@@ -258,7 +258,7 @@ export default function App() {
           setKnot(gaussToDiagram(parsed.tokens, undefined, options.roundness));
           setSource("gauss");
         } else {
-          setKnot(braidToDiagram(parsed.tokens));
+          setKnot(braidToDiagram(parsed.tokens, undefined, options.roundness));
           setSource("braid");
         }
         setOptions((prev) => ({ ...prev, mode: "view" }));
@@ -312,7 +312,7 @@ export default function App() {
       setBraidText(preset.braid);
       setInputMode("braid");
       const tokens = parseBraid(preset.braid).tokens;
-      setKnot(braidToDiagram(tokens, preset.name));
+      setKnot(braidToDiagram(tokens, preset.name, options.roundness));
       setSource("preset");
     },
     [options.roundness],
@@ -332,21 +332,23 @@ export default function App() {
     }));
   }, []);
 
-  // Roundness shapes the planar reconstruction itself, so a change has to
-  // rebuild the diagram, not just the lift. Only Gauss-sourced views
-  // respond: braid closures and drawn diagrams carry their own geometry.
-  // A code the layout engine cannot place at the new value keeps the
-  // previous drawing; the rebuild redraws the code as written, so manual
-  // crossing flips do not survive it. The ref skips the mount run and the
-  // re-runs caused by the other dependencies.
+  // Roundness shapes both planar reconstructions, so a change has to
+  // rebuild the diagram, not just the lift. Drawn diagrams carry their own
+  // geometry and stay untouched. A code the layout engine cannot place at
+  // the new value keeps the previous drawing; the rebuild redraws the code
+  // as written, so manual crossing flips do not survive it. The ref skips
+  // the mount run and the re-runs caused by the other dependencies.
   const roundnessApplied = useRef(options.roundness);
   useEffect(() => {
     if (roundnessApplied.current === options.roundness) return;
     roundnessApplied.current = options.roundness;
-    if (source !== "gauss" || inputMode !== "gauss" || parse.state !== "ok")
-      return;
+    if (source === "draw" || parse.state !== "ok") return;
     try {
-      setKnot(gaussToDiagram(parse.tokens, knot.name, options.roundness));
+      setKnot(
+        inputMode === "gauss"
+          ? gaussToDiagram(parse.tokens, knot.name, options.roundness)
+          : braidToDiagram(parse.tokens, knot.name, options.roundness),
+      );
     } catch (e) {
       console.warn("Could not relayout the diagram at this roundness", e);
     }

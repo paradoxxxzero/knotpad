@@ -10,8 +10,14 @@ const TAU = Math.PI * 2;
  * radii. Each strand is sampled on a uniform angle grid; at a generator its
  * radius changes with a smoothstep, so strands weave over and under without
  * any stitched polylines or seams.
+ *
+ * @param {number} roundness scales how gradual the radial transitions are:
+ *   small values step between slots almost abruptly (angular outline), large
+ *   values sweep the strands slowly around the annulus (rounded outline).
+ *   The window is clamped below half the generator spacing so two crossings
+ *   never fight over one strand's transition.
  */
-export function braidToDiagram(tokens, name = "Braid") {
+export function braidToDiagram(tokens, name = "Braid", roundness = 1) {
   const n = tokens.length ? Math.max(...tokens.map((t) => t.index)) + 1 : 1;
   const m = tokens.length;
   const radius = 1.45;
@@ -20,7 +26,11 @@ export function braidToDiagram(tokens, name = "Braid") {
   const angleOfGenerator = (k) => (TAU * (k + 0.5)) / Math.max(1, m);
   const samples = Math.min(900, Math.max(360, m * 120));
   const step = TAU / samples;
-  const window = Math.min(0.34, (TAU / Math.max(1, m)) * 0.35);
+  const spacing = TAU / Math.max(1, m);
+  const window = Math.min(
+    Math.min(0.34, spacing * 0.35) * roundness,
+    spacing * 0.45,
+  );
 
   const strandAt = Array.from({ length: n }, (_, id) => id);
   const events = Array.from({ length: n }, () => []);
