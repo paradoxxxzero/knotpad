@@ -207,7 +207,12 @@ const total = (s, id) => s.get(id)?.total?.toString() ?? "missing";
   );
 }
 {
-  const hidden = diagramOf(findPreset("Hidden unknot"));
+  // The preset was removed from the library; its braid still realizes the
+  // six-crossing unknot that this invariance check exercises.
+  const hidden = braidToDiagram(
+    parseBraid("1 1 2 -1 -2 2").tokens,
+    "Hidden unknot",
+  );
   const s = statsFor(hidden);
   check(
     "Hidden unknot (6 crossings): invariance — every count equals the unknot's",

@@ -1038,6 +1038,49 @@ function verifyPolys(G, L, polys) {
   return true;
 }
 
+// Routing clearance --------------------------------------------------------
+// The lift separates the two strands of a crossing in z, but between
+// crossings it cannot: an under-crossing's dip and a nearby over-crossing's
+// hump can cancel in the middle of a short arc, leaving both strands near
+// z=0 exactly where the planar arcs run close (L6a2's tubes met at arc
+// distances of 0.21/0.26 from a crossing with |z| < 0.03). Gate the layout
+// search on the planar clearance away from the crossings, so strands stay
+// well apart even where the lift is neutral.
+// This is a pre-scaling proxy: the viewer scales the whole diagram into its
+// viewing volume after the lift, so the rendered clearance depends on the
+// diagram's extent (0.16 here gave ~0.24 for L6a2).
+const CORRIDOR_CLEARANCE = 0.16;
+const CORRIDOR_END_FRACTION = 0.2;
+const CORRIDOR_SAMPLES = 24;
+// A code with no clear layout still renders, but must not spend seconds
+// retrying every seed on every parameter change.
+const CLEARANCE_SEARCH_LIMIT = 256;
+
+function corridorClearance(L) {
+  const polys = L.edges.map((e) => L.arcPoints(e, CORRIDOR_SAMPLES));
+  const keep = (i) =>
+    i > CORRIDOR_SAMPLES * CORRIDOR_END_FRACTION &&
+    i < CORRIDOR_SAMPLES * (1 - CORRIDOR_END_FRACTION);
+  let min = Infinity;
+  for (let x = 0; x < polys.length; x++)
+    for (let y = x + 1; y < polys.length; y++) {
+      const px = polys[x];
+      const py = polys[y];
+      for (let a = 0; a <= CORRIDOR_SAMPLES; a++) {
+        if (!keep(a)) continue;
+        for (let b = 0; b <= CORRIDOR_SAMPLES; b++) {
+          if (!keep(b)) continue;
+          const d = Math.hypot(px[a][0] - py[b][0], px[a][1] - py[b][1]);
+          // The gate only needs the threshold: most candidates fail on the
+          // first close pair, so stop scanning as soon as one is found.
+          if (d < CORRIDOR_CLEARANCE) return d;
+          if (d < min) min = d;
+        }
+      }
+    }
+  return min;
+}
+
 /**
  * Rebuild a planar diagram from a Gauss code. `comps` must be the validated,
  * renumbered components returned by parseGauss (state "ok").
@@ -1066,9 +1109,42 @@ export function gaussToDiagram(comps, name = "Gauss code", roundness = 1) {
     // Three gates per candidate: the crossings must stay apart, the Bézier
     // layout must be crossing-free, and so must the snapped polyline that
     // actually gets drawn — the snap moves arc ends and can sweep a segment
-    // across a neighbour.
+    // across a neighbour. A fourth gate prefers wide corridors between
+    // crossings. The first candidate that clears only the first three is
+    // retained as a fallback: a code with no clear layout still renders
+    // exactly as it did before this gate existed.
+    // Only links pay for the clearance search: on a single component the
+    // extra candidates are crossing-invalid, so the gate would spend
+    // hundreds of dense crossing checks per rebuild to find no clear
+    // layout. Knots keep the original fast search unchanged.
+    const clearanceTarget = comps.length > 1 ? CORRIDOR_CLEARANCE : 0;
+    let fallback = null;
+    let gateFailures = 0;
     const accept = (candidate, rot) => {
       if (!crossingsApart(candidate.pos)) return false;
+      // The corridor check is much cheaper than the dense crossing check,
+      // and a bad corridor rejects a candidate regardless of its routing.
+      // Once a fallback exists, skip the expensive gates on such candidates.
+      if (
+        clearanceTarget > 0 &&
+        corridorClearance(candidate) < clearanceTarget
+      ) {
+        if (!fallback) {
+          // The first crossing-free candidate is kept so a code with no
+          // clear layout still renders exactly as it did before the gate.
+          if (!verifyLayout(G, candidate)) return false;
+          const candidatePolys = buildPolys(G, candidate, comps);
+          if (!verifyPolys(G, candidate, candidatePolys.polys)) return false;
+          fallback = { candidate, rot, built: candidatePolys };
+        }
+        if (fallback && ++gateFailures >= CLEARANCE_SEARCH_LIMIT) {
+          L = fallback.candidate;
+          chosen = fallback.rot;
+          built = fallback.built;
+          return true;
+        }
+        return false;
+      }
       if (!verifyLayout(G, candidate)) return false;
       const candidatePolys = buildPolys(G, candidate, comps);
       if (!verifyPolys(G, candidate, candidatePolys.polys)) return false;
@@ -1191,6 +1267,12 @@ export function gaussToDiagram(comps, name = "Gauss code", roundness = 1) {
     // Twin graphs already ran this search above; it is deterministic, so
     // repeating it would only repeat the failure.
     if (!L && !tangled) tryRepulsionSeeds();
+    // No candidate cleared the corridors — use the first crossing-free one.
+    if (!L && fallback) {
+      L = fallback.candidate;
+      chosen = fallback.rot;
+      built = fallback.built;
+    }
     if (!L) throw new Error("Could not lay out this Gauss code in the plane");
     const rot = chosen;
     const { polys, pointIndexOf: visitPointIndex } = built;
