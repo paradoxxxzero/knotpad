@@ -298,6 +298,9 @@ const katlasPresets = katlasKnots.map((k) => {
     katlas: true,
     gauss: k.gauss,
     braid: k.braid,
+    // The table's own Conway notation, quoted verbatim; empty when the
+    // knot is not a plain Conway list.
+    conway: k.conway ?? "",
     note: k.id === "0_1" ? "The simplest knot — no crossings." : "",
     details,
   };

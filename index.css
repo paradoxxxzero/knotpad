@@ -795,6 +795,28 @@ button.braid-label:hover {
 .preset-formula {
   color: rgba(255, 255, 255, 0.7);
 }
+/* Every notation form a preset carries, on one wrapping line: short codes
+   share a line, a long Gauss or PD code takes a line of its own and trails
+   off with an ellipsis (the full text sits in the title tooltip). */
+.preset-notations {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.9em;
+  row-gap: 0.05em;
+  font-size: 0.85em;
+  color: rgba(255, 255, 255, 0.7);
+}
+.preset-notation-item {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-notation-label {
+  margin-right: 0.35em;
+  color: rgba(255, 255, 255, 0.42);
+}
 .preset-note {
   color: rgba(255, 255, 255, 0.4);
   font-size: 0.85em;

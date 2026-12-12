@@ -14,7 +14,22 @@ import {
 import { braidToDiagram } from "../core/braid.js";
 import { resampleClosed } from "../core/geometry.js";
 import { colorCurves } from "../core/knotColor.js";
+import { NOTATIONS } from "../core/convert.js";
+import {
+  presetNotations,
+  cachedPresetNotations,
+} from "../core/presetNotations.js";
 import { closeIcon, searchIcon } from "./icons.jsx";
+
+// Same labels the input field gives each notation, so a code reads the same
+// in the library as in the editor.
+const NOTATION_LABELS = {
+  gauss: "G =",
+  braid: "β =",
+  pd: "PD =",
+  dt: "DT =",
+  conway: "C =",
+};
 
 // Thumbnails are reconstructed once per preset per roundness setting and
 // kept here: reopening the library or collapsing a group never pays for the
@@ -188,11 +203,36 @@ function Thumb({ preset, color, quandleId, roundness }) {
   );
 }
 
-// One library row: thumbnail, name, formula line and detail notes.
+// One library row: thumbnail, name, the notation forms the preset carries
+// and detail notes. Deriving a row's forms parses its Gauss code and may run
+// the braid-to-Gauss bridge — milliseconds each — so they are computed once
+// the row scrolls near the viewport, like its thumbnail, and cached from
+// then on. Until then the row shows its stored code as a single line.
 function PresetRow({ preset, current, onPreset, color, quandle, roundness }) {
+  const host = useRef(null);
+  const [nearby, setNearby] = useState(false);
+  const [forms, setForms] = useState(() => cachedPresetNotations(preset));
+  useEffect(() => {
+    const el = host.current;
+    if (!el || nearby) return undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNearby(true);
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [nearby]);
+  useEffect(() => {
+    if (nearby) setForms(presetNotations(preset));
+  }, [nearby, preset]);
+
+  const items = forms ? NOTATIONS.filter((n) => forms[n]) : [];
   return (
     <button
       type="button"
+      ref={host}
       className={`preset ${current === preset.name ? "current" : ""}`}
       onClick={() => onPreset(preset)}
     >
@@ -209,11 +249,24 @@ function PresetRow({ preset, current, onPreset, color, quandle, roundness }) {
             <span className="preset-notation">{preset.notation}</span>
           ) : null}
         </span>
-        <span className="preset-formula">
-          {preset.gauss
-            ? `G = ${preset.gauss}`
-            : `β = ${preset.braid || "(empty)"}`}
-        </span>
+        {items.length ? (
+          <span className="preset-notations">
+            {items.map((n) => (
+              <span key={n} className="preset-notation-item" title={forms[n]}>
+                <span className="preset-notation-label">
+                  {NOTATION_LABELS[n]}
+                </span>
+                {forms[n]}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="preset-formula">
+            {preset.gauss
+              ? `G = ${preset.gauss}`
+              : `β = ${preset.braid || "(empty)"}`}
+          </span>
+        )}
         {preset.note ? (
           <span className="preset-note">{preset.note}</span>
         ) : null}
@@ -250,7 +303,9 @@ export default function Presets({
   // while a search always reveals its matches.
   const [folded, setFolded] = useState(() => new Set(tableGroups));
   const filtered = presets.filter((p) =>
-    `${p.name} ${p.notation} ${p.braid} ${p.gauss ?? ""} ${p.id ?? ""} ${p.note}`
+    `${p.name} ${p.notation} ${p.braid} ${p.gauss ?? ""} ${p.id ?? ""} ${
+      p.conway ?? ""
+    } ${p.note}`
       .toLowerCase()
       .includes(query.toLowerCase()),
   );
