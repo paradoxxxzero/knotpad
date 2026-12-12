@@ -32,6 +32,9 @@ import { parseBraid } from "../src/core/notation.js";
 import { braidToDiagram } from "../src/core/braid.js";
 import { braidToGauss, gaussToBraid } from "../src/core/gaussToBraid.js";
 import { parsePD } from "../src/core/pd.js";
+import { parseDT } from "../src/core/dt.js";
+import { parseConway } from "../src/core/conway.js";
+import { katlasKnots } from "../src/core/katlas.js";
 import { presets } from "../src/core/library.js";
 import { diagramArcs } from "../src/core/arcs.js";
 import {
@@ -1013,6 +1016,96 @@ const pdFromComps = (comps) => {
   }
   check(
     `PD code input: ${checked} round trips match components and invariants`,
+    bad === 0 && checked > 0,
+    `${bad} failures`,
+  );
+}
+
+// ------------------------------------------- 15. DT code input
+
+const dtFromComps = (comps) => {
+  const visits = comps.flat();
+  const partner = new Map();
+  visits.forEach((v, i) =>
+    partner.set(v.cross, [...(partner.get(v.cross) ?? []), i]),
+  );
+  return visits
+    .map((v, i) => {
+      if (i % 2) return null;
+      const [p] = partner.get(v.cross).filter((k) => k !== i);
+      return visits[p].sign > 0 ? -(p + 1) : p + 1;
+    })
+    .filter((n) => n !== null);
+};
+
+{
+  let checked = 0;
+  let bad = 0;
+  for (const id of ["3_1", "4_1", "5_1", "6_2", "8_2", "9_2"]) {
+    const p = presets.find((x) => x.id === id);
+    if (!p?.gauss) continue;
+    const comps = parseGauss(p.gauss, {
+      maxCrossings: TABLE_MAX_CROSSINGS,
+    }).tokens;
+    const parsed = parseDT(`[${dtFromComps(comps).join(", ")}]`);
+    if (parsed.state !== "ok") {
+      bad++;
+      console.log(`FAIL DT ${id}: ${parsed.error ?? parsed.hint}`);
+      continue;
+    }
+    const source = diagramOf(p);
+    const diagram = gaussToDiagram(parsed.tokens, "dt");
+    const sa = statsFor(source);
+    const sb = statsFor(diagram);
+    if (
+      foxDeterminant(diagramArcs(diagram)) !==
+        foxDeterminant(diagramArcs(source)) ||
+      QUANDLES.some((q) => total(sa, q.id) !== total(sb, q.id))
+    ) {
+      bad++;
+      console.log(`FAIL DT ${id}: invariant mismatch`);
+    }
+    checked++;
+  }
+  check(
+    `DT code input: ${checked} round trips match invariants`,
+    bad === 0 && checked > 0,
+    `${bad} failures`,
+  );
+}
+
+// ------------------------------------------- 16. Conway input
+
+{
+  const conwayOf = new Map(katlasKnots.map((k) => [k.id ?? k.name, k.conway]));
+  let checked = 0;
+  let bad = 0;
+  for (const id of ["3_1", "4_1", "5_2", "6_2", "6_3", "9_1"]) {
+    const p = presets.find((x) => x.id === id);
+    const conv = conwayOf.get(id);
+    if (!p || !conv) continue;
+    const parsed = parseConway(conv);
+    if (parsed.state !== "ok") {
+      bad++;
+      console.log(`FAIL Conway ${id}: ${parsed.error ?? parsed.hint}`);
+      continue;
+    }
+    const source = diagramOf(p);
+    const closure = braidToDiagram(parsed.tokens, "conway");
+    const sa = statsFor(source);
+    const sb = statsFor(closure);
+    if (
+      foxDeterminant(diagramArcs(closure)) !==
+        foxDeterminant(diagramArcs(source)) ||
+      QUANDLES.some((q) => total(sa, q.id) !== total(sb, q.id))
+    ) {
+      bad++;
+      console.log(`FAIL Conway ${id}: invariant mismatch`);
+    }
+    checked++;
+  }
+  check(
+    `Conway input: ${checked} verified expressions match invariants`,
     bad === 0 && checked > 0,
     `${bad} failures`,
   );
