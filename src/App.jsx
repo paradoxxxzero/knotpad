@@ -12,7 +12,7 @@ import { colorCurves } from "./core/knotColor.js";
 import { diagramToCurves } from "./core/lift.js";
 import { presets } from "./core/library.js";
 import { parseBraid } from "./core/notation.js";
-import { gaussToBraid } from "./core/gaussToBraid.js";
+import { braidToGauss, gaussToBraid } from "./core/gaussToBraid.js";
 import { ambiances } from "./gl/ambiances.js";
 import { buildTube } from "./gl/tube.js";
 
@@ -304,13 +304,52 @@ export default function App() {
       const strands = Math.max(...result.tokens.map((t) => t.index)) + 1;
       setBraidText(result.text);
       setInputMode("braid");
-      setKnot(braidToDiagram(result.tokens, knot.name, options.roundness));
+      setKnot(
+        braidToDiagram(
+          result.tokens,
+          knot.name === "Gauss code" ? "Braid" : knot.name,
+          options.roundness,
+        ),
+      );
       setSource("braid");
       setOptions((prev) => ({ ...prev, mode: "view" }));
-      setBraidNote(`β checked · ${strands} strands`);
+      setBraidNote(
+        `β checked · ${strands} ${strands === 1 ? "strand" : "strands"}`,
+      );
     } catch (e) {
       setBraidNote("could not derive a braid word");
       console.warn("Gauss to braid conversion failed", e);
+    }
+  }, [inputMode, parse, knot.name, options.roundness]);
+
+  // The reverse action reads the closure's crossing visits into an oriented
+  // Gauss code, accepting it only after the same invariant checks.
+  const onToGauss = useCallback(() => {
+    if (inputMode !== "braid" || parse.state !== "ok") return;
+    try {
+      const result = braidToGauss(parse.tokens);
+      if (!result) {
+        setBraidNote("no verified G code found");
+        return;
+      }
+      setBraidText(result.text);
+      setInputMode("gauss");
+      setKnot(
+        gaussToDiagram(
+          result.comps,
+          knot.name === "Braid" ? "Gauss code" : knot.name,
+          options.roundness,
+        ),
+      );
+      setSource("gauss");
+      setOptions((prev) => ({ ...prev, mode: "view" }));
+      const comps = result.comps.length;
+      setBraidNote(
+        `G checked · ${comps} ${comps === 1 ? "component" : "components"}`,
+      );
+    } catch (e) {
+      setBraidNote("could not derive a Gauss code");
+      console.warn("Braid to Gauss conversion failed", e);
     }
   }, [inputMode, parse, knot.name, options.roundness]);
 
@@ -449,6 +488,7 @@ export default function App() {
         onBraidChange={onBraidChange}
         onToggleNotation={onToggleNotation}
         onToBraid={onToBraid}
+        onToGauss={onToGauss}
         braidNote={braidNote}
         onPreset={onPreset}
         onDraw={onDraw}

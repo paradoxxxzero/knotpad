@@ -10,6 +10,7 @@ export default function BraidInput({
   onChange,
   onToggleNotation,
   onToBraid,
+  onToGauss,
   braidNote,
   onShowProps,
 }) {
@@ -47,7 +48,17 @@ export default function BraidInput({
         >
           →β
         </button>
-      ) : null}
+      ) : (
+        <button
+          type="button"
+          className="braid-label derive"
+          disabled={parse.state !== "ok"}
+          onClick={onToGauss}
+          title="Derive an oriented Gauss code from this braid closure; accepted only when invariant checks pass"
+        >
+          →G
+        </button>
+      )}
       <div className="braid-main">
         <div className="braid-field">
           <input

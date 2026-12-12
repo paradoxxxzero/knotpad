@@ -30,7 +30,7 @@ import {
 } from "../src/core/gauss.js";
 import { parseBraid } from "../src/core/notation.js";
 import { braidToDiagram } from "../src/core/braid.js";
-import { gaussToBraid } from "../src/core/gaussToBraid.js";
+import { braidToGauss, gaussToBraid } from "../src/core/gaussToBraid.js";
 import { presets } from "../src/core/library.js";
 import { diagramArcs } from "../src/core/arcs.js";
 import {
@@ -893,6 +893,53 @@ const bruteForceCount = (roles, q) => {
   }
   check(
     `Gauss -> braid: ${verified} verified words match invariants, ${missing} unreported`,
+    bad === 0 && verified > 0,
+    `${bad} failures`,
+  );
+}
+
+// ------------------------------------------- 13. Braid -> verified Gauss
+
+{
+  let verified = 0;
+  let missing = 0;
+  let bad = 0;
+  for (const word of [
+    "1 1 1",
+    "1 -2 1 -2",
+    "1 1 1 1 -1",
+    "1 1 2 -1 -2 2",
+    "1 -1 1 1",
+    "-1 4 -3 1 -5 6 -2 3 -4 2 -6 5",
+  ]) {
+    const tokens = parseBraid(word).tokens;
+    const derived = braidToGauss(tokens);
+    if (!derived) {
+      missing++; // invalid, unrealizable, or failed verification
+      continue;
+    }
+    verified++;
+    const source = braidToDiagram(tokens, "source");
+    const closure = gaussToDiagram(
+      parseGauss(derived.text, { maxCrossings: TABLE_MAX_CROSSINGS }).tokens,
+      "derived",
+    );
+    const sa = statsFor(source);
+    const sb = statsFor(closure);
+    if (
+      foxDeterminant(diagramArcs(source)) !==
+        foxDeterminant(diagramArcs(closure)) ||
+      QUANDLES.some((q) => total(sa, q.id) !== total(sb, q.id)) ||
+      braidToGauss(tokens)?.text !== derived.text
+    ) {
+      bad++;
+      console.log(
+        `FAIL braid->Gauss ${word}: invariant or determinism mismatch`,
+      );
+    }
+  }
+  check(
+    `Braid -> Gauss: ${verified} verified codes match invariants, ${missing} unreported`,
     bad === 0 && verified > 0,
     `${bad} failures`,
   );

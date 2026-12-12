@@ -1,5 +1,6 @@
-// Derive a braid word from a Gauss code, and never return a word that fails
-// verification.
+// Bidirectional notation conversion: a braid word from a Gauss code and an
+// oriented Gauss code from a braid word. Neither direction returns a result
+// that fails verification.
 //
 // Alexander's theorem guarantees some closed braid for every link. This uses
 // the Seifert-circle construction: oriented smoothing pairs the two passes
@@ -10,7 +11,7 @@
 // only when its closure matches the source diagram's Fox determinant and
 // quandle coloring counts. A missing result is reported, never guessed.
 
-import { gaussToDiagram } from "./gauss.js";
+import { gaussToDiagram, parseGauss, TABLE_MAX_CROSSINGS } from "./gauss.js";
 import { braidToDiagram } from "./braid.js";
 import { tokensToText } from "./notation.js";
 import { diagramArcs } from "./arcs.js";
@@ -147,4 +148,50 @@ export function gaussToBraid(comps) {
     }
   }
   return null;
+}
+
+/**
+ * Read an oriented Gauss code off a braid closure: every crossing endpoint
+ * records which component and which sample passes over or under, so walking
+ * each component in order lists its visits with the right signs.
+ *
+ * @param {Array<{index:number, sign:number}>} tokens
+ * @returns {{comps: Array<Array<{cross:number, sign:number}>>, text: string}|null}
+ *   null means the derived code was invalid, could not be laid out, or
+ *   failed verification — never a guess.
+ */
+export function braidToGauss(tokens) {
+  const source = braidToDiagram(tokens, "source");
+  const visits = source.components.map(() => new Map());
+  source.crossings.forEach((c, k) => {
+    visits[c.over.comp].set(c.over.pointIndex, { cross: k + 1, sign: 1 });
+    visits[c.under.comp].set(c.under.pointIndex, { cross: k + 1, sign: -1 });
+  });
+  const comps = source.components.map((c, ci) => {
+    const list = [];
+    for (let p = 0; p < c.points.length; p++) {
+      const visit = visits[ci].get(p);
+      if (visit) list.push({ cross: visit.cross, sign: visit.sign });
+    }
+    return list;
+  });
+  const text = comps
+    .map(
+      (list) =>
+        `{${list.map((v) => `${v.sign > 0 ? "" : "-"}${v.cross}`).join(", ")}}`,
+    )
+    .join(", ");
+  const parsed = parseGauss(text, { maxCrossings: TABLE_MAX_CROSSINGS });
+  if (parsed.state !== "ok") return null;
+  try {
+    const derived = gaussToDiagram(parsed.tokens, "derived");
+    if (
+      determinantOf(derived) !== determinantOf(source) ||
+      coloringOf(derived) !== coloringOf(source)
+    )
+      return null;
+  } catch {
+    return null; // a valid code the planar layout cannot realize
+  }
+  return { comps, text };
 }
