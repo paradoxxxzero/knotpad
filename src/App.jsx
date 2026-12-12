@@ -12,6 +12,7 @@ import { colorCurves } from "./core/knotColor.js";
 import { diagramToCurves } from "./core/lift.js";
 import { presets } from "./core/library.js";
 import { parseBraid } from "./core/notation.js";
+import { gaussToBraid } from "./core/gaussToBraid.js";
 import { ambiances } from "./gl/ambiances.js";
 import { buildTube } from "./gl/tube.js";
 
@@ -146,6 +147,7 @@ function initialState() {
 export default function App() {
   const [initial] = useState(initialState);
   const [braidText, setBraidText] = useState(initial.braid);
+  const [braidNote, setBraidNote] = useState("");
   const [inputMode, setInputMode] = useState(initial.inputMode);
   const [knot, setKnot] = useState(initial.diagram);
   const [source, setSource] = useState(initial.source);
@@ -254,6 +256,7 @@ export default function App() {
   const applyText = useCallback(
     (text, notation) => {
       setBraidText(text);
+      setBraidNote("");
       const parsed = parseText(text, notation);
       if (parsed.state !== "ok") return;
       try {
@@ -283,8 +286,33 @@ export default function App() {
   const onToggleNotation = useCallback(() => {
     const next = inputMode === "gauss" ? "braid" : "gauss";
     setInputMode(next);
+    setBraidNote("");
     applyText(braidText, next);
   }, [applyText, inputMode, braidText]);
+
+  // Derive a braid word from the current Gauss code. The converter only
+  // returns a word whose closure matches the diagram's determinant and
+  // quandle coloring counts; otherwise the note says so, honestly.
+  const onToBraid = useCallback(() => {
+    if (inputMode !== "gauss" || parse.state !== "ok") return;
+    try {
+      const result = gaussToBraid(parse.tokens);
+      if (!result) {
+        setBraidNote("no verified β found");
+        return;
+      }
+      const strands = Math.max(...result.tokens.map((t) => t.index)) + 1;
+      setBraidText(result.text);
+      setInputMode("braid");
+      setKnot(braidToDiagram(result.tokens, knot.name, options.roundness));
+      setSource("braid");
+      setOptions((prev) => ({ ...prev, mode: "view" }));
+      setBraidNote(`β checked · ${strands} strands`);
+    } catch (e) {
+      setBraidNote("could not derive a braid word");
+      console.warn("Gauss to braid conversion failed", e);
+    }
+  }, [inputMode, parse, knot.name, options.roundness]);
 
   const onPreset = useCallback(
     (preset) => {
@@ -420,6 +448,8 @@ export default function App() {
         setOption={setOption}
         onBraidChange={onBraidChange}
         onToggleNotation={onToggleNotation}
+        onToBraid={onToBraid}
+        braidNote={braidNote}
         onPreset={onPreset}
         onDraw={onDraw}
         onFlip={onFlip}

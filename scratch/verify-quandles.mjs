@@ -30,6 +30,7 @@ import {
 } from "../src/core/gauss.js";
 import { parseBraid } from "../src/core/notation.js";
 import { braidToDiagram } from "../src/core/braid.js";
+import { gaussToBraid } from "../src/core/gaussToBraid.js";
 import { presets } from "../src/core/library.js";
 import { diagramArcs } from "../src/core/arcs.js";
 import {
@@ -854,6 +855,45 @@ const bruteForceCount = (roles, q) => {
   check(
     `library sweep ≤8 crossings: auto pick colors every knot unless det = 1 (${swept} swept, ${uncolored} det-1)`,
     bad === 0,
+    `${bad} failures`,
+  );
+}
+
+// ------------------------------------------- 12. Gauss -> verified braid
+
+{
+  let verified = 0;
+  let missing = 0;
+  let bad = 0;
+  for (const id of ["3_1", "4_1", "6_2", "8_2", "8_5", "10_9", "8_9", "L6a2"]) {
+    const p = presets.find((x) => x.id === id);
+    if (!p?.gauss) continue;
+    const comps = parseGauss(p.gauss, {
+      maxCrossings: TABLE_MAX_CROSSINGS,
+    }).tokens;
+    const derived = gaussToBraid(comps);
+    if (!derived) {
+      missing++; // no verified word — reported, never guessed
+      continue;
+    }
+    verified++;
+    const source = diagramOf(p);
+    const closure = braidToDiagram(derived.tokens, "derived");
+    const sa = statsFor(source);
+    const sb = statsFor(closure);
+    if (
+      foxDeterminant(diagramArcs(source)) !==
+        foxDeterminant(diagramArcs(closure)) ||
+      QUANDLES.some((q) => total(sa, q.id) !== total(sb, q.id)) ||
+      gaussToBraid(comps)?.text !== derived.text
+    ) {
+      bad++;
+      console.log(`FAIL Gauss->braid ${id}: invariant or determinism mismatch`);
+    }
+  }
+  check(
+    `Gauss -> braid: ${verified} verified words match invariants, ${missing} unreported`,
+    bad === 0 && verified > 0,
     `${bad} failures`,
   );
 }

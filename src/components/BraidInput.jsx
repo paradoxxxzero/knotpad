@@ -9,6 +9,8 @@ export default function BraidInput({
   inputMode,
   onChange,
   onToggleNotation,
+  onToBraid,
+  braidNote,
   onShowProps,
 }) {
   // The notation toggle decides how the text is read; the label is the
@@ -35,6 +37,17 @@ export default function BraidInput({
       >
         {gauss ? "G =" : "β ="}
       </button>
+      {gauss ? (
+        <button
+          type="button"
+          className="braid-label derive"
+          disabled={parse.state !== "ok"}
+          onClick={onToBraid}
+          title="Derive a braid word; accepted only when its closure matches this diagram's determinant and quandle colorings"
+        >
+          →β
+        </button>
+      ) : null}
       <div className="braid-main">
         <div className="braid-field">
           <input
@@ -50,7 +63,9 @@ export default function BraidInput({
         </div>
         <div className="braid-mode">{gauss ? "Gauss code" : "braid word"}</div>
         <div className="braid-status-info">
-          <div className={`braid-status ${parse.state}`}>{status}</div>
+          <div className={`braid-status ${braidNote ? "ok" : parse.state}`}>
+            {braidNote || status}
+          </div>
           <button
             type="button"
             className="preset-button button small-button"
