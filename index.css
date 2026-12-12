@@ -303,11 +303,6 @@ button.braid-label {
 button.braid-label:hover {
   color: rgba(255, 255, 255, 0.95);
 }
-button.braid-label.derive {
-  margin-left: 0.35em;
-  font-size: 1em;
-  color: rgba(255, 255, 255, 0.6);
-}
 
 .braid-main {
   display: flex;

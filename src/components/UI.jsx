@@ -64,8 +64,6 @@ export default function UI({
   setOption,
   onBraidChange,
   onToggleNotation,
-  onToBraid,
-  onToGauss,
   braidNote,
   onPreset,
   onDraw,
@@ -239,8 +237,6 @@ export default function UI({
               inputMode={inputMode}
               onChange={onBraidChange}
               onToggleNotation={onToggleNotation}
-              onToBraid={onToBraid}
-              onToGauss={onToGauss}
               braidNote={braidNote}
               onShowProps={() => setShowProps(true)}
             />

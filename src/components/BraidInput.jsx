@@ -9,8 +9,6 @@ export default function BraidInput({
   inputMode,
   onChange,
   onToggleNotation,
-  onToBraid,
-  onToGauss,
   braidNote,
   onShowProps,
 }) {
@@ -21,31 +19,31 @@ export default function BraidInput({
       label: "G =",
       mode: "Gauss code",
       placeholder: "-1, 3, -2, 1, -3, 2",
-      next: "Switch to braid word",
+      next: "Convert to braid word",
     },
     braid: {
       label: "β =",
       mode: "braid word",
       placeholder: "1 -2 1 -2",
-      next: "Switch to PD code",
+      next: "Convert to PD code",
     },
     pd: {
       label: "PD =",
       mode: "PD code",
       placeholder: "X[1, 4, 2, 5] X[3, 5, 4, 6]",
-      next: "Switch to DT code",
+      next: "Convert to DT code",
     },
     dt: {
       label: "DT =",
       mode: "DT code",
       placeholder: "[4, 6, 2]",
-      next: "Switch to Conway notation",
+      next: "Convert to Conway notation",
     },
     conway: {
       label: "C =",
       mode: "Conway",
       placeholder: "[3, 2]",
-      next: "Switch to Gauss code",
+      next: "Convert to Gauss code",
     },
   };
   const info = MODE_INFO[inputMode] ?? MODE_INFO.gauss;
@@ -72,27 +70,6 @@ export default function BraidInput({
       >
         {info.label}
       </button>
-      {planar ? (
-        <button
-          type="button"
-          className="braid-label derive"
-          disabled={parse.state !== "ok"}
-          onClick={onToBraid}
-          title="Derive a braid word; accepted only when its closure matches this diagram's determinant and quandle colorings"
-        >
-          →β
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="braid-label derive"
-          disabled={parse.state !== "ok"}
-          onClick={onToGauss}
-          title="Derive an oriented Gauss code from this braid closure; accepted only when invariant checks pass"
-        >
-          →G
-        </button>
-      )}
       <div className="braid-main">
         <div className="braid-field">
           <input

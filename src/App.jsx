@@ -15,7 +15,7 @@ import { parseBraid } from "./core/notation.js";
 import { isPDText, parsePD } from "./core/pd.js";
 import { isDTText, parseDT } from "./core/dt.js";
 import { isConwayText, parseConway } from "./core/conway.js";
-import { braidToGauss, gaussToBraid } from "./core/gaussToBraid.js";
+import { convertNotation, NOTATIONS, NOTATION_NAMES } from "./core/convert.js";
 import { ambiances } from "./gl/ambiances.js";
 import { buildTube } from "./gl/tube.js";
 
@@ -327,85 +327,39 @@ export default function App() {
     [applyText, inputMode],
   );
 
-  // The β = / G = label toggles the notation. The current text is re-read
-  // under the new one — usually showing what does not parse, rather than
-  // silently clearing it.
+  // Clicking the notation label converts the input into the next notation
+  // while keeping the same diagram. The converter verifies every result
+  // before returning it; an unverifiable conversion leaves the input alone
+  // and says why in the status line.
   const onToggleNotation = useCallback(() => {
-    const modes = ["gauss", "braid", "pd", "dt", "conway"];
-    const next = modes[(modes.indexOf(inputMode) + 1) % modes.length];
-    setInputMode(next);
-    setBraidNote("");
-    applyText(braidText, next);
-  }, [applyText, inputMode, braidText]);
-
-  // Derive a braid word from the current Gauss code. The converter only
-  // returns a word whose closure matches the diagram's determinant and
-  // quandle coloring counts; otherwise the note says so, honestly.
-  const onToBraid = useCallback(() => {
-    if (!planarMode(inputMode) || parse.state !== "ok") return;
-    try {
-      const result = gaussToBraid(parse.tokens);
-      if (!result) {
-        setBraidNote("no verified β found");
-        return;
-      }
-      const strands = Math.max(...result.tokens.map((t) => t.index)) + 1;
-      setBraidText(result.text);
-      setInputMode("braid");
-      setKnot(
-        braidToDiagram(
-          result.tokens,
-          ["Gauss code", "PD code", "DT code"].includes(knot.name)
-            ? "Braid"
-            : knot.name,
-          options.roundness,
-        ),
-      );
-      setSource("braid");
-      setOptions((prev) => ({ ...prev, mode: "view" }));
-      setBraidNote(
-        `β checked · ${strands} ${strands === 1 ? "strand" : "strands"}`,
-      );
-    } catch (e) {
-      setBraidNote("could not derive a braid word");
-      console.warn("Gauss to braid conversion failed", e);
-    }
-  }, [inputMode, parse, knot.name, options.roundness]);
-
-  // The reverse action reads the closure's crossing visits into an oriented
-  // Gauss code, accepting it only after the same invariant checks.
-  const onToGauss = useCallback(() => {
-    if (
-      (inputMode !== "braid" && inputMode !== "conway") ||
-      parse.state !== "ok"
-    )
+    const next =
+      NOTATIONS[(NOTATIONS.indexOf(inputMode) + 1) % NOTATIONS.length];
+    const result = convertNotation(inputMode, next, braidText);
+    if (result.state !== "ok") {
+      setBraidNote(`cannot convert: ${result.reason}`);
       return;
-    try {
-      const result = braidToGauss(parse.tokens);
-      if (!result) {
-        setBraidNote("no verified G code found");
-        return;
-      }
-      setBraidText(result.text);
-      setInputMode("gauss");
-      setKnot(
-        gaussToDiagram(
-          result.comps,
-          knot.name === "Braid" ? "Gauss code" : knot.name,
-          options.roundness,
-        ),
-      );
-      setSource("gauss");
-      setOptions((prev) => ({ ...prev, mode: "view" }));
-      const comps = result.comps.length;
-      setBraidNote(
-        `G checked · ${comps} ${comps === 1 ? "component" : "components"}`,
-      );
-    } catch (e) {
-      setBraidNote("could not derive a Gauss code");
-      console.warn("Braid to Gauss conversion failed", e);
     }
-  }, [inputMode, parse, knot.name, options.roundness]);
+    setBraidText(result.text);
+    setInputMode(next);
+    setBraidNote(`converted to ${NOTATION_NAMES[next]}`);
+    const name = [
+      "Gauss code",
+      "PD code",
+      "DT code",
+      "Conway",
+      "Braid",
+      "braid word",
+    ].includes(knot.name)
+      ? NOTATION_NAMES[next]
+      : knot.name;
+    setKnot(
+      planarMode(next)
+        ? gaussToDiagram(result.tokens, name, options.roundness)
+        : braidToDiagram(result.tokens, name, options.roundness),
+    );
+    setSource(planarMode(next) ? next : "braid");
+    setOptions((prev) => ({ ...prev, mode: "view" }));
+  }, [inputMode, braidText, knot.name, options.roundness]);
 
   const onPreset = useCallback(
     (preset) => {
@@ -536,8 +490,6 @@ export default function App() {
         setOption={setOption}
         onBraidChange={onBraidChange}
         onToggleNotation={onToggleNotation}
-        onToBraid={onToBraid}
-        onToGauss={onToGauss}
         braidNote={braidNote}
         onPreset={onPreset}
         onDraw={onDraw}

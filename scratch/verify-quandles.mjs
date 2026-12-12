@@ -35,6 +35,7 @@ import { parsePD } from "../src/core/pd.js";
 import { parseDT } from "../src/core/dt.js";
 import { parseConway } from "../src/core/conway.js";
 import { katlasKnots } from "../src/core/katlas.js";
+import { convertNotation, NOTATIONS } from "../src/core/convert.js";
 import { presets } from "../src/core/library.js";
 import { diagramArcs } from "../src/core/arcs.js";
 import {
@@ -1107,6 +1108,55 @@ const dtFromComps = (comps) => {
   check(
     `Conway input: ${checked} verified expressions match invariants`,
     bad === 0 && checked > 0,
+    `${bad} failures`,
+  );
+}
+
+// ------------------------------------------- 17. Notation conversions
+
+{
+  const trefoil = {
+    gauss: "-1, 3, -2, 1, -3, 2",
+    braid: "1 1 1",
+    pd: "X[6, 3, 1, 4] X[4, 1, 5, 2] X[2, 5, 3, 6]",
+    dt: "[4, 6, 2]",
+    conway: "[3]",
+  };
+  const source = diagramOf(findPreset("Trefoil"));
+  const sa = statsFor(source);
+  const sd = foxDeterminant(diagramArcs(source));
+  let bad = 0;
+  let checked = 0;
+  for (const from of NOTATIONS)
+    for (const to of NOTATIONS) {
+      if (from === to) continue;
+      const result = convertNotation(from, to, trefoil[from]);
+      if (result.state !== "ok") {
+        bad++;
+        console.log(`FAIL convert ${from}->${to}: ${result.reason}`);
+        continue;
+      }
+      const d = ["gauss", "pd", "dt"].includes(to)
+        ? gaussToDiagram(result.tokens, "converted")
+        : braidToDiagram(result.tokens, "converted");
+      const sb = statsFor(d);
+      if (
+        foxDeterminant(diagramArcs(d)) !== sd ||
+        QUANDLES.some((q) => total(sa, q.id) !== total(sb, q.id))
+      ) {
+        bad++;
+        console.log(`FAIL convert ${from}->${to}: invariant mismatch`);
+      }
+      checked++;
+    }
+  const link = convertNotation("gauss", "dt", findPreset("L6a2").gauss);
+  if (link.state !== "failed") {
+    bad++;
+    console.log("FAIL convert: DT for a link should be reported, not guessed");
+  }
+  check(
+    `Notation conversions: ${checked}/20 trefoil pairs verified, link DT refused`,
+    bad === 0 && checked === 20,
     `${bad} failures`,
   );
 }
