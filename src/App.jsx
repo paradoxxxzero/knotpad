@@ -12,6 +12,7 @@ import { colorCurves } from "./core/knotColor.js";
 import { diagramToCurves } from "./core/lift.js";
 import { presets } from "./core/library.js";
 import { parseBraid } from "./core/notation.js";
+import { isPDText, parsePD } from "./core/pd.js";
 import { braidToGauss, gaussToBraid } from "./core/gaussToBraid.js";
 import { ambiances } from "./gl/ambiances.js";
 import { buildTube } from "./gl/tube.js";
@@ -19,6 +20,7 @@ import { buildTube } from "./gl/tube.js";
 const DEFAULT_BRAID = "1 1 1";
 // Gauss is the default notation; the trefoil code matches the trefoil braid.
 const DEFAULT_GAUSS = "-1, 3, -2, 1, -3, 2";
+const DEFAULT_PD = "X[6, 3, 1, 4] X[4, 1, 5, 2] X[2, 5, 3, 6]";
 const DEFAULT_OPTIONS = {
   density: "simple",
   readable: false,
@@ -75,7 +77,9 @@ const parseText = (text, mode) =>
     ? parseGauss(text, { maxCrossings: TABLE_MAX_CROSSINGS })
     : mode === "gauss"
       ? parseGauss(text)
-      : parseBraid(text);
+      : mode === "pd"
+        ? parsePD(text)
+        : parseBraid(text);
 
 // Old saved states carry a second master switch, 'glow', that was ANDed
 // with 'bloom' by the renderer. Fold it into the single toggle so legacy
@@ -104,16 +108,23 @@ function initialState() {
   // anything else a braid word. A fresh visit starts in Gauss mode.
   const hasText = typeof saved.b === "string";
   const inputMode =
-    saved.m === "braid" || saved.m === "gauss"
+    saved.m === "braid" || saved.m === "gauss" || saved.m === "pd"
       ? saved.m
       : hasText
         ? isGaussText(saved.b)
           ? "gauss"
-          : "braid"
+          : isPDText(saved.b)
+            ? "pd"
+            : "braid"
         : "gauss";
-  const fallback = inputMode === "gauss" ? DEFAULT_GAUSS : DEFAULT_BRAID;
+  const fallback =
+    inputMode === "gauss"
+      ? DEFAULT_GAUSS
+      : inputMode === "pd"
+        ? DEFAULT_PD
+        : DEFAULT_BRAID;
   const braid = hasText ? saved.b : fallback;
-  const isGauss = inputMode === "gauss";
+  const isGauss = inputMode === "gauss" || inputMode === "pd";
   const parsed = parseText(braid, inputMode);
   const options = { ...DEFAULT_OPTIONS, ...(saved.o ?? {}) };
   options.showPresets = false;
@@ -127,7 +138,7 @@ function initialState() {
       diagram = isGauss
         ? gaussToDiagram(parsed.tokens, undefined, options.roundness)
         : braidToDiagram(parsed.tokens, undefined, options.roundness);
-      source = isGauss ? "gauss" : "preset";
+      source = isGauss ? inputMode : "preset";
     } catch (e) {
       console.warn("Ignoring unsolvable link state", e);
       diagram = braidToDiagram(parseBraid(DEFAULT_BRAID).tokens);
@@ -230,6 +241,7 @@ export default function App() {
     if (
       source === "draw" ||
       source === "gauss" ||
+      source === "pd" ||
       inputMode !== "braid" ||
       parse.state !== "ok"
     )
@@ -260,9 +272,9 @@ export default function App() {
       const parsed = parseText(text, notation);
       if (parsed.state !== "ok") return;
       try {
-        if (notation === "gauss") {
+        if (notation === "gauss" || notation === "pd") {
           setKnot(gaussToDiagram(parsed.tokens, undefined, options.roundness));
-          setSource("gauss");
+          setSource(notation);
         } else {
           setKnot(braidToDiagram(parsed.tokens, undefined, options.roundness));
           setSource("braid");
@@ -284,7 +296,8 @@ export default function App() {
   // under the new one — usually showing what does not parse, rather than
   // silently clearing it.
   const onToggleNotation = useCallback(() => {
-    const next = inputMode === "gauss" ? "braid" : "gauss";
+    const next =
+      inputMode === "gauss" ? "braid" : inputMode === "braid" ? "pd" : "gauss";
     setInputMode(next);
     setBraidNote("");
     applyText(braidText, next);
@@ -294,7 +307,8 @@ export default function App() {
   // returns a word whose closure matches the diagram's determinant and
   // quandle coloring counts; otherwise the note says so, honestly.
   const onToBraid = useCallback(() => {
-    if (inputMode !== "gauss" || parse.state !== "ok") return;
+    if ((inputMode !== "gauss" && inputMode !== "pd") || parse.state !== "ok")
+      return;
     try {
       const result = gaussToBraid(parse.tokens);
       if (!result) {
@@ -307,7 +321,9 @@ export default function App() {
       setKnot(
         braidToDiagram(
           result.tokens,
-          knot.name === "Gauss code" ? "Braid" : knot.name,
+          knot.name === "Gauss code" || knot.name === "PD code"
+            ? "Braid"
+            : knot.name,
           options.roundness,
         ),
       );
@@ -415,7 +431,7 @@ export default function App() {
     if (source === "draw" || parse.state !== "ok") return;
     try {
       setKnot(
-        inputMode === "gauss"
+        inputMode === "gauss" || inputMode === "pd"
           ? gaussToDiagram(parse.tokens, knot.name, options.roundness)
           : braidToDiagram(parse.tokens, knot.name, options.roundness),
       );

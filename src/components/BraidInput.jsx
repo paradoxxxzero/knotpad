@@ -17,14 +17,16 @@ export default function BraidInput({
   // The notation toggle decides how the text is read; the label is the
   // control that switches it.
   const gauss = inputMode === "gauss";
+  const pd = inputMode === "pd";
+  const planar = gauss || pd;
   const status =
     parse.state === "invalid"
       ? parse.error
       : parse.state === "incomplete"
         ? parse.hint
-        : gauss && source !== "gauss"
+        : planar && source !== inputMode
           ? "could not reconstruct this code in the plane"
-          : gauss
+          : planar
             ? `${knot.components.length} ${knot.components.length === 1 ? "component" : "components"} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? "crossing" : "crossings"}`
             : `${knot.strands} ${knot.strands === 1 ? "strand" : "strands"} · ${knot.crossingsCount} ${knot.crossingsCount === 1 ? "crossing" : "crossings"}`;
 
@@ -34,11 +36,17 @@ export default function BraidInput({
         type="button"
         className="braid-label"
         onClick={onToggleNotation}
-        title={gauss ? "Switch to braid word" : "Switch to Gauss code"}
+        title={
+          gauss
+            ? "Switch to braid word"
+            : pd
+              ? "Switch to Gauss code"
+              : "Switch to PD code"
+        }
       >
-        {gauss ? "G =" : "β ="}
+        {gauss ? "G =" : pd ? "PD =" : "β ="}
       </button>
-      {gauss ? (
+      {planar ? (
         <button
           type="button"
           className="braid-label derive"
@@ -65,14 +73,22 @@ export default function BraidInput({
             id="braid-input"
             value={text}
             onChange={(e) => onChange(e.target.value)}
-            placeholder={gauss ? "-1, 3, -2, 1, -3, 2" : "1 -2 1 -2"}
+            placeholder={
+              gauss
+                ? "-1, 3, -2, 1, -3, 2"
+                : pd
+                  ? "X[1, 4, 2, 5] X[3, 5, 4, 6] X[5, 2, 6, 3]"
+                  : "1 -2 1 -2"
+            }
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"
             aria-invalid={parse.state === "invalid"}
           />
         </div>
-        <div className="braid-mode">{gauss ? "Gauss code" : "braid word"}</div>
+        <div className="braid-mode">
+          {gauss ? "Gauss code" : pd ? "PD code" : "braid word"}
+        </div>
         <div className="braid-status-info">
           <div className={`braid-status ${braidNote ? "ok" : parse.state}`}>
             {braidNote || status}
@@ -88,7 +104,7 @@ export default function BraidInput({
         </div>
         {source === "draw" ? (
           <span className="source-tag">custom diagram</span>
-        ) : source === "gauss" ? (
+        ) : source === "gauss" || source === "pd" ? (
           <span
             className="source-tag"
             title="Reconstructed from the Gauss code. The code fixes the diagram up to its mirror image, so the handedness shown is a convention."

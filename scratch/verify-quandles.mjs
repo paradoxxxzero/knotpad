@@ -31,6 +31,7 @@ import {
 import { parseBraid } from "../src/core/notation.js";
 import { braidToDiagram } from "../src/core/braid.js";
 import { braidToGauss, gaussToBraid } from "../src/core/gaussToBraid.js";
+import { parsePD } from "../src/core/pd.js";
 import { presets } from "../src/core/library.js";
 import { diagramArcs } from "../src/core/arcs.js";
 import {
@@ -941,6 +942,78 @@ const bruteForceCount = (roles, q) => {
   check(
     `Braid -> Gauss: ${verified} verified codes match invariants, ${missing} unreported`,
     bad === 0 && verified > 0,
+    `${bad} failures`,
+  );
+}
+
+// ------------------------------------------- 14. PD code input
+
+// Generate a PD code from a Gauss code: the arc leaving a visit is that
+// visit's serial number, and each crossing lists [under-in, over-in,
+// under-out, over-out].
+const pdFromComps = (comps) => {
+  const serial = new Map();
+  let next = 1;
+  const at = new Map();
+  comps.forEach((list, ci) =>
+    list.forEach((v, pos) => {
+      serial.set(v, next++);
+      at.set(v, { ci, pos });
+    }),
+  );
+  const previous = (v) => {
+    const { ci, pos } = at.get(v);
+    const list = comps[ci];
+    return serial.get(list[(pos - 1 + list.length) % list.length]);
+  };
+  const entries = [];
+  for (let k = 1; k <= Math.max(...comps.flat().map((v) => v.cross)); k++) {
+    const visits = comps.flat().filter((v) => v.cross === k);
+    const under = visits.find((v) => v.sign < 0);
+    const over = visits.find((v) => v.sign > 0);
+    entries.push([
+      previous(under),
+      previous(over),
+      serial.get(under),
+      serial.get(over),
+    ]);
+  }
+  return entries.map((e) => `X[${e.join(", ")}]`).join(" ");
+};
+
+{
+  let checked = 0;
+  let bad = 0;
+  for (const id of ["3_1", "4_1", "6_2", "8_2", "L6a2", "L8a5"]) {
+    const p = presets.find((x) => x.id === id);
+    if (!p?.gauss) continue;
+    const comps = parseGauss(p.gauss, {
+      maxCrossings: TABLE_MAX_CROSSINGS,
+    }).tokens;
+    const parsed = parsePD(pdFromComps(comps));
+    if (parsed.state !== "ok") {
+      bad++;
+      console.log(`FAIL PD ${id}: ${parsed.error ?? parsed.hint}`);
+      continue;
+    }
+    const source = diagramOf(p);
+    const diagram = gaussToDiagram(parsed.tokens, "pd");
+    const sa = statsFor(source);
+    const sb = statsFor(diagram);
+    if (
+      diagram.components.length !== source.components.length ||
+      foxDeterminant(diagramArcs(diagram)) !==
+        foxDeterminant(diagramArcs(source)) ||
+      QUANDLES.some((q) => total(sa, q.id) !== total(sb, q.id))
+    ) {
+      bad++;
+      console.log(`FAIL PD ${id}: invariant mismatch`);
+    }
+    checked++;
+  }
+  check(
+    `PD code input: ${checked} round trips match components and invariants`,
+    bad === 0 && checked > 0,
     `${bad} failures`,
   );
 }
