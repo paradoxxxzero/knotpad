@@ -83,6 +83,7 @@ export default function UI({
     // state object then lacks the keys, and the fields must not read NaN.
     roundness = 1.5,
     liftSharp = 0.5,
+    smooth = 0,
     color,
     showPresets,
   } = options;
@@ -514,6 +515,14 @@ export default function UI({
                   min={0}
                   max={5}
                   onChange={(v) => setOption("liftSharp", v)}
+                />
+                <NumberControl
+                  label="Smooth"
+                  value={smooth}
+                  step={1}
+                  min={0}
+                  max={12}
+                  onChange={(v) => setOption("smooth", v)}
                 />
               </div>
             </div>

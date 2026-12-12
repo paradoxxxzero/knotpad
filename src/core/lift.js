@@ -27,13 +27,16 @@ const modeWeight = (m, center) => Math.exp(-0.5 * ((m - center) / 1.1) ** 2);
  *
  * @param {object} diagram
  * @param {{height?: number, time?: number, waveScale?: number, animChaos?: number,
- *   sampleStep?: number, liftSharp?: number}} options
+ *   sampleStep?: number, liftSharp?: number, smooth?: number}} options
  *   time: integrated animation phase (0 = frozen)
  *   waveScale: harmonic focus (0 = whole-string sway, 2 = fine ripples)
  *   animChaos: wobble amplitude
  *   sampleStep: arc-length spacing of the resampled curve (smaller = denser)
  *   liftSharp: lift corner style (0 = sharp, near-vertical rise at the
  *     crossing, 1 = slow well-rounded swell; 0.5 = the classic tube)
+ *   smooth: extra Laplacian passes beyond the default six; 0 leaves the
+ *     classic curve, higher values round the strands further but narrow the
+ *     gap where strands cross.
  * @returns {number[][][]} one array of [x,y,z] points per component
  */
 export function diagramToCurves(
@@ -45,6 +48,7 @@ export function diagramToCurves(
     animChaos = 0,
     sampleStep = 0.1,
     liftSharp = 0.5,
+    smooth = 0,
   } = {},
 ) {
   // Multiplicative so the default reproduces the classic width exactly.
@@ -104,7 +108,7 @@ export function diagramToCurves(
       return [x, y, z];
     });
 
-    curves.push(smoothClosed(curve, 0.35, 6));
+    curves.push(smoothClosed(curve, 0.35, 6 + Math.max(0, Math.round(smooth))));
   }
 
   // Center and scale everything into a comfortable viewing volume.

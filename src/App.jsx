@@ -29,6 +29,7 @@ const DEFAULT_OPTIONS = {
   radius: 0.09,
   roundness: 1.5,
   liftSharp: 0.5,
+  smooth: 0,
   color: [0.35, 0.72, 1.0],
   colorBy: "quandle",
   quandle: "auto",
@@ -187,6 +188,7 @@ export default function App() {
         animChaos: options.liftChaos ?? 0,
         sampleStep,
         liftSharp: options.liftSharp ?? 0.5,
+        smooth: options.smooth ?? 0,
       }),
     [
       knot,
@@ -195,6 +197,7 @@ export default function App() {
       options.liftSpeed,
       options.liftChaos,
       options.liftSharp,
+      options.smooth,
       sampleStep,
     ],
   );
