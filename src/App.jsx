@@ -336,12 +336,11 @@ export default function App() {
       NOTATIONS[(NOTATIONS.indexOf(inputMode) + 1) % NOTATIONS.length];
     const result = convertNotation(inputMode, next, braidText);
     if (result.state !== "ok") {
-      // Still switch the notation: the text is kept as-is for the user to
-      // edit or replace, and the current diagram stays on screen.
-      setInputMode(next);
-      setBraidNote(
-        `not converted — paste ${NOTATION_NAMES[next].toLowerCase()}`,
-      );
+      // A conversion that cannot be verified keeps the current notation and
+      // text untouched. Switching modes would leave the text in an
+      // unparsable format and make every later conversion fail too; the user
+      // can edit the text into the new notation and click again.
+      setBraidNote(`not converted — ${result.reason}`);
       return;
     }
     setBraidText(result.text);
