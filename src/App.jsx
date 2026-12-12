@@ -181,6 +181,11 @@ export default function App() {
   const [knot, setKnot] = useState(initial.diagram);
   const [source, setSource] = useState(initial.source);
   const [options, setOptions] = useState(initial.options);
+  // When a conversion fails we still switch modes so the user can navigate,
+  // but remember the original mode + text as the conversion source. The next
+  // click converts from that source to the following target, so a single
+  // failed conversion doesn't block reaching PD, DT or Conway.
+  const [pendingConversion, setPendingConversion] = useState(null);
   const cameraRef = useRef(null);
 
   const parse = useMemo(
@@ -288,6 +293,7 @@ export default function App() {
     (text, notation) => {
       setBraidText(text);
       setBraidNote("");
+      setPendingConversion(null);
       const parsed = parseText(text, notation);
       if (parsed.state !== "ok") return;
       try {
@@ -331,20 +337,28 @@ export default function App() {
   // while keeping the same diagram. The converter verifies every result
   // before returning it; an unverifiable conversion leaves the input alone
   // and says why in the status line.
+  // Clicking the notation label converts the input into the next notation
+  // while keeping the same diagram. When a conversion fails we still switch
+  // modes so the user can navigate, but remember the original mode + text as
+  // the conversion source. The next click converts from that source to the
+  // following target, so a single failed conversion doesn't block reaching
+  // PD, DT or Conway.
   const onToggleNotation = useCallback(() => {
     const next =
       NOTATIONS[(NOTATIONS.indexOf(inputMode) + 1) % NOTATIONS.length];
-    const result = convertNotation(inputMode, next, braidText);
+    const sourceMode = pendingConversion?.fromMode ?? inputMode;
+    const sourceText = pendingConversion?.text ?? braidText;
+    const result = convertNotation(sourceMode, next, sourceText);
     if (result.state !== "ok") {
-      // A conversion that cannot be verified keeps the current notation and
-      // text untouched. Switching modes would leave the text in an
-      // unparsable format and make every later conversion fail too; the user
-      // can edit the text into the new notation and click again.
+      setInputMode(next);
+      setBraidText(sourceText);
+      setPendingConversion({ fromMode: sourceMode, text: sourceText });
       setBraidNote(`not converted — ${result.reason}`);
       return;
     }
     setBraidText(result.text);
     setInputMode(next);
+    setPendingConversion(null);
     setBraidNote(`converted to ${NOTATION_NAMES[next]}`);
     const name = [
       "Gauss code",
@@ -363,11 +377,12 @@ export default function App() {
     );
     setSource(planarMode(next) ? next : "braid");
     setOptions((prev) => ({ ...prev, mode: "view" }));
-  }, [inputMode, braidText, knot.name, options.roundness]);
+  }, [inputMode, braidText, pendingConversion, knot.name, options.roundness]);
 
   const onPreset = useCallback(
     (preset) => {
       setOptions((prev) => ({ ...prev, showPresets: false, mode: "view" }));
+      setPendingConversion(null);
       if (preset.gauss) {
         setBraidText(preset.gauss);
         setInputMode("gauss");
